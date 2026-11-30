@@ -26,13 +26,15 @@ Também: [Listador de canais do YouTube](#listador-de-canais-do-youtube).
 ## 1. O que ele faz
 
 - **Códigos:** cada música tem um código `123456` e cada versão (vídeo, tom ou voz diferente) `123456-01`, `123456-02`…
-- **Cadastro rápido:** cole o link do YouTube e ele preenche o título e o canal. Dá para buscar capa, ano, origem (anime, jogo…) e grafias do cantor em bases online sem chave (MusicBrainz, AnimeThemes, AniList, Jikan, VocaDB, LRCLIB, iTunes, Deezer, Cover Art Archive, Wikidata/Wikipedia). Em **Ajustes › Fontes de dados** você liga e desliga cada uma, vendo que tipo de dado ela traz. Quando uma fonte acha mais de um resultado (até 10), aparece um seletor **‹ 2 de 5 ›** para navegar entre eles antes de importar os campos.
+- **Já existe?:** ao cadastrar, o app mostra músicas parecidas do seu catálogo, para você transformar o cadastro em uma nova versão em vez de criar repetida. Se duas já ficaram repetidas, dá para juntá-las.
+- **Cadastro rápido:** cole o link do YouTube e ele preenche o título e o canal. Dá para buscar capa, ano, origem (anime, jogo…) e grafias do cantor em bases online sem chave (MusicBrainz, AnimeThemes, AniList, Jikan, VocaDB, LRCLIB, iTunes, Deezer, Cover Art Archive, Wikidata/Wikipedia; para letras, o lyrics.ovh é a reserva quando a LRCLIB não acha). Em **Ajustes › Fontes de dados** você liga e desliga cada uma, vendo que tipo de dado ela traz. Quando uma fonte acha mais de um resultado (até 10), aparece um seletor **‹ 2 de 5 ›** para navegar entre eles antes de importar os campos.
 - **Romaji:** gera o título e a letra inicial em romaji a partir do japonês.
 - **Busca e filtros:** a busca olha título, cantor, letra, origem e versões; entre aspas (`"Hey Ho"`) procura a frase exata. Os filtros combinam idioma (vários), década, origem, voz, tipo de vídeo, tags, nota e status do link.
 - **Fila:** monte a fila da noite; a música sai da fila quando você marca "Cantei". A lista do catálogo carrega sozinha conforme você rola.
+- **Avanço automático:** com a TV pareada, o app percebe quando o vídeo acaba, marca **Cantei** e manda a próxima da fila sozinho (veja a [seção 5](#5-enviar-para-a-tv-opcional)).
 - **Listas e histórico:** listas de músicas e o histórico do que foi cantado, com notas.
 - **Sincronização (obrigatória para cadastrar):** celular, tablet e computador ficam iguais, com cópia no seu repositório privado do GitHub.
-- **Modo Festa:** uma fila compartilhada em que os amigos entram por link ou QR code e pedem músicas pelo celular deles, navegando pelo catálogo com filtros (veja a [seção 6](#6-modo-festa-fila-compartilhada)).
+- **Modo Festa:** uma fila compartilhada em que os amigos entram por link ou QR code e pedem músicas pelo celular deles, navegando pelo catálogo com filtros. Eles também podem pedir o **cadastro de um vídeo** que ainda não está no catálogo (veja a [seção 6](#6-modo-festa-fila-compartilhada)).
 - **Trocar músicas com um amigo:** exporta o seu catálogo e importa o dele, adicionando só o que é novo e mostrando um relatório do que entrou e do que ficou de fora (veja a [seção 7](#7-trocar-músicas-com-um-amigo)).
 - **Enviar para a TV:** opcional (recurso não oficial do YouTube). Na lista de versões, o ícone de TV também coloca aquela versão como a música da vez (a que estava vai para a próxima), com **Desfazer**.
 
@@ -48,10 +50,18 @@ Também: [Listador de canais do YouTube](#listador-de-canais-do-youtube).
 3. Preencha a versão (tom, voz, tipo de vídeo, tags) e toque em **Salvar**.
 4. Para outro vídeo da mesma música: abra a música › **Nova versão**.
 
+Enquanto você preenche, o quadro **"Já existe no catálogo?"** mostra até 5 músicas parecidas e o motivo. **É versão desta** transforma o cadastro em uma nova versão dela; **Nenhuma delas** recolhe a lista. Se duas músicas repetidas já foram criadas, abra uma › menu › **Juntar com outra música…**: as versões, listas e o histórico passam para a que ficar, com **Desfazer** de 10 segundos.
+
+Se o título e o canal não forem preenchidos sozinhos, veja [Perguntas e problemas](#8-perguntas-e-problemas).
+
 **Cantar:**
 1. No catálogo, toque no ícone de fila da música (ou da versão) para adicionar.
 2. Na fila, **Abrir no YouTube** (ou o botão da TV).
-3. Ao terminar, **Cantei** (sai da fila e vai para o histórico) ou **Não cantei**.
+3. Ao terminar, **Cantei** (sai da fila e vai para o histórico) ou **Não cantei**. As estrelas escolhidas antes de marcar vão junto para o histórico.
+
+No celular, a barra acima do menu mostra a música da vez com quatro botões: abrir a fila, **Cantei**, **Não cantei** e **TV**. Se o vídeo não funcionar, use **Link quebrado** (a música continua na fila).
+
+Com a TV pareada, dá para deixar a fila andar sozinha: veja [Avanço automático](#avanço-automático).
 
 **Outras coisas úteis:**
 - **Nº** no catálogo: vai direto a um código.
@@ -79,7 +89,12 @@ Uma página só (`gerenciador.html`) para cadastrar e editar com teclado e tela 
 Uma página à parte, `listador.html` (<https://thyagoa.github.io/karatube/listador.html>), para listar todos os vídeos de um canal de karaokê e copiar os links para cadastrar no KaraTube. Você informa o canal (`@nome`, endereço ou ID) e a **sua** chave da YouTube Data API v3 (gratuita; o passo a passo está na própria página). A chave fica só no navegador de quem usa, nunca no site.
 
 - Lista do mais novo ao mais antigo, com título, data, duração, views e link; filtro por título, copiar link por linha, copiar todos os links, copiar tabela para planilha e baixar CSV.
-- Títulos em **japonês** aparecem com **furigana** sobre os kanjis e o **romaji** embaixo; o filtro também acha pelo romaji. A caixinha "Furigana e romaji" liga e desliga (a primeira vez baixa o dicionário, ~17 MB). O furigana e o romaji já calculados ficam guardados no aparelho, então reabrir um canal grande é rápido. A tabela mostra só as linhas visíveis, por isso canais com mais de 20 mil vídeos rolam leves.
+- **Páginas de 100 vídeos**, com a rolagem normal do navegador. O paginador fica em cima e embaixo, dá para digitar o número da página e as setas ← → do teclado também trocam. A busca, a ordenação, "Copiar todos os links", a tabela e o CSV valem para **todas as páginas** do filtro atual.
+- **Filtro pela inicial:** escolha **Todas**, **Ocidentais** ou **Japonesas**.
+  - Ocidentais: **A a Z** e **#** (números e o resto). Letra com acento entra na letra normal.
+  - Japonesas: **あ か さ た な は ま や ら わ** (A, KA, SA, TA, NA, HA, MA, YA, RA, WA). Katakana e sons com sinal (が, ぱ…) entram na fileira correspondente; título japonês que começa com letra ocidental ou número fica em **A–Z e 0–9**. Quando começa em kanji, o listador lê a pronúncia com o dicionário (uma vez; o resultado fica guardado no navegador).
+  - Vale a inicial do **começo do título** (sem etiquetas como 【カラオケ】), que conforme o canal pode ser o nome da música ou o do cantor. A leitura de kanji pode errar, principalmente em nomes. Título em chinês aparece entre as japonesas, e título só em coreano cai em **#**.
+- Títulos em **japonês** aparecem com **furigana** sobre os kanjis e o **romaji** embaixo; o filtro de texto também acha pelo romaji. A caixinha "Furigana e romaji" liga e desliga (a primeira vez baixa o dicionário, ~17 MB). O que já foi calculado fica guardado no navegador, então reabrir um canal grande é rápido.
 - Canais muito grandes (mais de ~20.000 vídeos): um botão busca os mais antigos além do limite da API.
 - **Ligação com o gerenciador:** cada vídeo mostra, na coluna **Catálogo**, o selo **✓ código** se já está cadastrado no KaraTube, ou um botão **Cadastrar**. O botão abre a tela de nova música do gerenciador já preenchida (URL, sugestão de música e cantor a partir do título, romaji e idioma), para você conferir e salvar; o listador não cria música sozinho. O gerenciador precisa estar no mesmo site (GitHub Pages) e ligado ao GitHub. Os vídeos já cadastrados ficam com a linha inteira em **verde**, e o filtro **Só não cadastrados** esconde o que já está no catálogo.
 - **Cache no GitHub:** os canais já baixados ficam guardados no seu repositório privado de dados (pasta `youtube/`), com o mesmo repositório e token do KaraTube. Em qualquer aparelho, o seletor **"Canais já baixados"** abre o canal sem gastar cota e sem precisar da chave da API. A chave só é necessária para listar ou atualizar, e pode ficar só no computador. **Atualizar** lê só os vídeos novos (cerca de 3 unidades de cota); **Recarregar tudo** refaz a listagem completa, pedindo confirmação.
@@ -142,6 +157,7 @@ Se já tem um backup do KaraTube: **Ajustes › Backup (só para você) › Impo
 | Idiomas criados por você | `catalogo.json` no repositório de dados (sincronizam) |
 | Segredo dos moderadores do Modo Festa | `sala.json` no repositório de dados |
 | Canais já baixados no listador | pasta `youtube/` no repositório de dados |
+| Leituras e romaji calculados pelo listador | Só no navegador |
 | Fila e demais ajustes (fontes de dados, ícone da fila, endereço e nome do Modo Festa…) | Só no aparelho (não sincronizam) |
 | Token | Só no navegador do aparelho |
 
@@ -151,13 +167,26 @@ O YouTube não deixa um site falar direto com a TV, então você cria um proxy g
 
 1. Crie uma conta grátis em <https://dash.cloudflare.com> (não precisa de cartão).
 2. **Workers & Pages › Create › Create Worker**, dê um nome (ex.: `karatube`) › **Deploy**.
-3. **Edit code**, apague tudo e cole o conteúdo de [`worker.js`](worker.js) › **Deploy**.
+3. **Edit code**, apague tudo e cole o conteúdo de [`worker.js`](worker.js) › **Deploy**. Quem já tinha o proxy antes da versão 1.27.0 precisa repetir este passo: o diagnóstico e o avanço automático dependem do arquivo novo.
 4. Copie o endereço do worker (ex.: `https://karatube.seunome.workers.dev`).
 5. No KaraTube: **Ajustes › Enviar para a TV** › cole o endereço em *Endereço do proxy*.
 6. Na TV: YouTube › Configurações › **Vincular com código da TV**. Digite os 12 dígitos no KaraTube e toque em **Parear**.
 7. O botão de TV da fila e das versões passa a enviar o vídeo.
 
 No Modo Festa, o moderador também manda músicas para a TV: o pedido passa pelo aparelho do dono, que é o pareado com a TV.
+
+Cada envio começa uma lista nova na TV, só com aquele vídeo. Algumas TVs recolocam o vídeo que estava tocando logo atrás do novo; o app percebe e o retira alguns segundos depois.
+
+### Avanço automático
+No topo da **Fila** (aparece quando a TV está pareada), marque **Avanço automático** e envie a música da vez para a TV. Quando o vídeo acaba, o app marca **Cantei** e manda a próxima. No fim da fila, ele avisa e para.
+
+- Enquanto está agindo, **Cantei** e **Não cantei** ficam travados e o cartão da música ganha uma borda de destaque. Dê as estrelas durante a música. Tirar da fila e subir as próximas continuam liberados. Para voltar ao modo manual, desmarque a caixa.
+- O app precisa ficar **aberto, com a tela ligada** (ele pede ao aparelho para não apagar a tela).
+- Para não avançar sem querer, ele só passa de música se tiver visto o vídeo tocando até perto do fim. Ele para de acompanhar se a TV for fechada no meio, se outro vídeo entrar na TV por fora do app ou se nada tocar em 2 minutos.
+- A pausa na TV não é acompanhada com precisão.
+- Testado numa TV Samsung de 2023; outros modelos podem se comportar de outro jeito.
+
+**Diagnóstico da TV** (em Ajustes › Enviar para a TV) mostra o que a TV está informando e deixa copiar o resultado. Serve para investigar quando o envio ou o avanço não se comportam como esperado.
 
 Esse recurso não é oficial; se o YouTube mudar algo, pode parar de funcionar um dia.
 
@@ -173,7 +202,13 @@ Precisa de um Worker gratuito na Cloudflare, separado do da TV. O passo a passo 
 3. Convide com **Copiar link**, **Compartilhar** ou **QR code**.
 4. Escolha o que o convidado pode fazer: **pesquisar**, **navegar** pelo catálogo (com filtros) e quantos **pedidos por pessoa** (1 a 5 ou sem limite).
 
-**O convidado vê:** "Festa de *nome do dono*", a lista de músicas (toque para abrir a sanfona com origem, tags e as versões e escolher qual **Pedir**), filtros, a fila e o que está tocando. Ele usa o mesmo tema (claro ou escuro) do dono. Se o dono cadastrar músicas durante a festa, aparece o aviso para atualizar o catálogo.
+**Pedidos de cadastro:** o convidado pode mandar o link de um vídeo que ainda não está no catálogo. Dono e moderadores veem o pedido no topo de **Cadastrar** e podem **Cadastrar** ou **Recusar** (com um motivo opcional). Quem pediu acompanha a situação.
+
+**Avanço automático na festa:** só o dono liga. Com ele agindo, **Cantei** e **Não cantei** ficam travados também nos moderadores.
+
+**Atualizou o app?** Algumas versões pedem um Worker da festa novo. A tabela está no [LEIA-ME-SALA.md](LEIA-ME-SALA.md#2-atualizar-o-worker-quando-o-app-pedir). Quem usa um fork deve conferir isso depois do *Sync fork*.
+
+**O convidado vê:** "Festa de *nome do dono*", a lista de músicas (toque para abrir a sanfona com origem, tags, o trecho da letra quando houver e as versões, para escolher qual **Pedir**), filtros, a fila e o que está tocando. Ele usa o mesmo tema (claro ou escuro) do dono. Se o dono cadastrar músicas durante a festa, aparece o aviso para atualizar o catálogo.
 
 **Dicas:** o app mantém a tela ligada durante a festa (o Android derruba a conexão quando a tela apaga). Para enviar à TV, o aparelho do dono precisa estar aberto e conectado: os moderadores pedem e o dono executa.
 
@@ -229,6 +264,15 @@ Alguns donos desativam a incorporação; o vídeo continua tocando normalmente, 
 
 **Importei o arquivo de um amigo e uma música não entrou.**
 Veja o relatório que aparece depois da importação: ele lista tudo o que foi ignorado, com o motivo (o vídeo já existia, estava repetido no arquivo, você desmarcou…). Música que você já tem só recebe as versões que faltam.
+
+**O avanço automático não passou para a próxima.**
+Confira se a caixa está marcada, se a música foi enviada para a TV pelo app (ou, ao marcar a caixa, se a música da vez já estava tocando) e se o app ficou aberto com a tela ligada. Se o proxy for antigo, atualize o `worker.js` ([seção 5](#5-enviar-para-a-tv-opcional)). Se a sala caiu, o app espera até 2 minutos pela conexão e depois para: marque **Cantei** e envie a próxima.
+
+**Cantei e Não cantei estão apagados.**
+O Avanço automático está agindo, neste aparelho ou, na festa, no aparelho do dono. Para marcar à mão, o dono precisa desligar a caixa.
+
+**No listador, uma música caiu na letra errada.**
+O filtro usa o começo do título, que pode ser o nome do cantor, e a leitura de kanji pode errar. Procure pelo campo de texto.
 
 **"Sala não encontrada" ou "A festa acabou".**
 O código está errado ou o dono encerrou a festa. Peça o link ou o QR code de novo. Mais problemas do Modo Festa (convidado que não consegue navegar, Worker desatualizado…) estão no [LEIA-ME-SALA.md](LEIA-ME-SALA.md).

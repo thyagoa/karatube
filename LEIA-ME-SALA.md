@@ -25,6 +25,8 @@ Algumas versões do app mudam o `worker-sala.js`. Quando isso acontece, o app no
 | Versão do app | O que depende do Worker novo |
 |---|---|
 | 1.29 | Moderadores com Cantei / Não cantei travados enquanto o Avanço automático do dono está agindo |
+| 1.26 | Recusar um pedido de cadastro, com motivo |
+| 1.24 | Pedidos de cadastro de vídeo; na lista do convidado, o canal, o status do link e o trecho da letra |
 | 1.21 | Convidado navegar no catálogo, filtros, limite de pedidos configurável, nome do dono, tema herdado e aviso de catálogo novo |
 
 Durante o Deploy as conexões podem cair por alguns segundos; os aparelhos reconectam sozinhos e a fila da festa é mantida.
@@ -55,8 +57,8 @@ Ao sair da festa, o moderador volta à fila que tinha antes de entrar. O dono, a
 - Se o dono sair da sala (ou desligar a opção), os moderadores destravam.
 
 ## 5. O que o convidado vê
-- **Topo:** "Festa de" e o nome do dono, quantas pessoas estão conectadas, o ícone de **sincronização** e o **mini QR** (toque para mostrar o QR da festa para outras pessoas).
-- **Lista de músicas:** cada música mostra capa (ou a miniatura do vídeo), título, cantor, idioma e ano. Ao tocar, a sanfona abre com a origem, as tags e as **versões**; cada versão tem o botão **Pedir**. Música com uma só versão tem o Pedir direto na linha.
+- **Topo:** "Festa de" e o nome do dono, quantas pessoas estão conectadas e três botões: **pedir cadastro de um vídeo**, **sincronização** e o **mini QR** (toque para mostrar o QR da festa para outras pessoas; a janela também mostra a versão do app).
+- **Lista de músicas:** cada música mostra título, cantor, idioma, ano, o código de 6 dígitos e quantas versões tem. Ao tocar, a sanfona abre com a origem, as tags, o botão **Ver letra** (quando há letra cadastrada) e as **versões**, cada uma com a miniatura do vídeo, a bolinha de status do link, o código, o canal, as outras informações e o botão **Pedir**. Música com uma só versão tem o Pedir direto na linha.
 - **Filtros:** idioma, década, origem, voz, tipo de vídeo e tags, mais a ordem (título, cantor ou mais cantadas). Os filtros pessoais (favoritas, nunca cantadas, nota, status do link) não aparecem.
 - **Barra de baixo:** o que está tocando agora e a fila; o convidado pode tirar os próprios pedidos.
 - **Catálogo novo:** se o dono cadastrar músicas durante a festa, o ícone de sincronização fica rosa e aparece "Há músicas novas no catálogo". Um toque em **Atualizar** baixa de novo.
@@ -67,7 +69,7 @@ Ao sair da festa, o moderador volta à fila que tinha antes de entrar. O dono, a
 - O código da festa é o segredo. Sem ele ninguém entra. Quem tem o código é, no mínimo, convidado; trocar o código tira todos.
 - O dono tem uma chave guardada só no aparelho dele. Se ele limpar os dados do aparelho, perde o comando da festa; a sala some sozinha depois de 3 dias sem uso.
 - O moderador é reconhecido por um segredo guardado no seu repositório privado de dados (arquivo `sala.json`, criado pelo dono ao criar a sala). Quem consegue ler o repositório consegue o segredo. O token do GitHub não sai do aparelho. Se o repositório de dados não estiver ligado no dono, a festa não tem moderadores.
-- O Worker guarda um **índice resumido** do catálogo: código, título, cantor, idioma, ano, origem, tipo de vídeo, tom, voz, etiquetas, quantas vezes foi cantada e a miniatura. Não vão notas, favoritas, listas, histórico nem anotações. A capa só vai se for um link (capas guardadas dentro do app não vão; o convidado vê a miniatura do vídeo).
+- O Worker guarda um **índice resumido** do catálogo: código, título, cantor, idioma, ano, origem, tipo de vídeo, tom, voz, observação da versão, canal, status do link, etiquetas, quantas vezes foi cantada, o identificador do vídeo (para a miniatura) e, quando cadastrado, o **trecho da letra** com o romaji. **Não vão** as notas em estrelas, favoritas, listas, histórico nem a anotação da música. A capa só vai se for um link (capas guardadas dentro do app não vão).
 - O convidado nunca baixa o índice inteiro: recebe 150 músicas por vez na navegação (40 por vez na busca) e guarda o que já viu só enquanto estiver na festa.
 - Códigos errados seguidos fazem o convidado esperar 30 segundos; as buscas têm limite por minuto.
 - **Tela ligada:** o Android derruba a conexão quando a tela apaga, então durante a festa o app pede para manter a tela ligada. Se o aparelho for bloqueado à mão, o app reconecta ao voltar. Se a conexão ficar muda por mais de 70 segundos, ele a refaz sozinho.
@@ -83,6 +85,9 @@ Ao sair da festa, o moderador volta à fila que tinha antes de entrar. O dono, a
 - **Atualização do Worker:** copie o novo `worker-sala.js` e rode de novo o deploy (mesmo passo da seção 2). Sem isso, o botão aparece mas os pedidos não funcionam.
 
 ## 7. Problemas comuns
+- **No moderador, Cantei e Não cantei não travam durante o Avanço automático.** Atualize o Worker da sala (seção 2) e o app em todos os aparelhos.
+- **No moderador, os botões estão apagados.** O Avanço automático do dono está agindo. Para marcar à mão, o dono desliga a caixa no topo da Fila.
+- **O pedido de cadastro não envia.** O Worker da sala está desatualizado (seção 2).
 - **"Sala não encontrada. Confira o código."** O código está errado ou a festa foi encerrada.
 - **"A festa acabou."** O dono encerrou a festa (ou ela ficou 3 dias sem uso).
 - **O convidado não consegue navegar.** O dono precisa ligar "Convidados podem navegar", e o Worker precisa estar atualizado (seção 2).
