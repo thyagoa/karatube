@@ -2,15 +2,19 @@
 
 O YouTube não deixa um site falar direto com a TV pelo navegador. Por isso você cria um "proxy" grátis. É opcional: sem ele, **Abrir no YouTube** continua funcionando.
 
-1. Crie uma conta grátis em <https://dash.cloudflare.com> (não precisa de cartão).
-2. **Workers & Pages › Create › Create Worker**, dê um nome (ex.: `karatube`) › **Deploy**.
-3. **Edit code**, apague tudo e cole o conteúdo de [`worker.js`](worker.js) › **Deploy**.
-4. Copie o endereço (ex.: `https://karatube.seunome.workers.dev`).
-5. No KaraTube: **Ajustes › Enviar para a TV** › cole o endereço em *Endereço do proxy*.
-6. Na TV: YouTube › Configurações › **Vincular com código da TV**. Digite os 12 dígitos no KaraTube e toque em **Parear**.
-7. Pronto: o botão de TV da fila, da barra da música e das versões envia o vídeo.
+1. Crie uma conta grátis em <https://dash.cloudflare.com>.
+2. No painel, abra a página **Workers & Pages** e clique em **Create application**.
+3. Escolha **Start with Hello World!** e clique em **Get started**.
+4. Dê um nome (ex.: `karatube`) e clique em **Deploy**. Isso publica um exemplo, que você vai trocar no passo seguinte.
+5. Clique em **Edit code**, apague tudo, cole o conteúdo de [`worker.js`](worker.js) e clique em **Deploy** de novo.
+6. Copie o endereço do Worker, que termina em `.workers.dev` (ex.: `https://karatube.seunome.workers.dev`). Para conferir, abra-o no navegador: deve aparecer `not found`. É o esperado, porque o proxy só responde aos pedidos do app.
+7. No KaraTube: **Ajustes › Enviar para a TV** › cole o endereço em *Endereço do proxy*.
+8. Na TV: YouTube › Configurações › **Vincular com código da TV**. Digite os 12 dígitos no KaraTube e toque em **Parear**.
+9. Pronto: o botão de TV da fila, da barra da música e das versões envia o vídeo.
 
-Em cada aparelho que for falar com a TV, repita os passos 5 e 6, com o mesmo proxy. No Modo Festa, os moderadores não precisam: o pedido passa pelo aparelho do dono.
+> Os nomes dos menus foram conferidos na documentação da Cloudflare em novembro de 2026. A Cloudflare muda o painel de tempos em tempos: se um botão não aparecer com o mesmo nome, procure o equivalente ou veja o [guia oficial](https://developers.cloudflare.com/workers/get-started/dashboard/).
+
+Em cada aparelho que for falar com a TV, repita os passos 7 e 8, com o mesmo proxy. No Modo Festa, os moderadores não precisam: o pedido passa pelo aparelho do dono.
 
 ## Como o envio funciona
 Cada envio começa uma lista nova na TV, só com aquele vídeo. Algumas TVs recolocam o vídeo que estava tocando logo atrás do novo; o app percebe e o retira alguns segundos depois, quando o novo já está tocando.

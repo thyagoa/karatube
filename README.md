@@ -165,13 +165,19 @@ Se já tem um backup do KaraTube: **Ajustes › Backup (só para você) › Impo
 
 O YouTube não deixa um site falar direto com a TV, então você cria um proxy gratuito (leva 5 minutos). Faça uma vez; vale para todos os seus aparelhos. Sem isso, o botão **Abrir no YouTube** continua funcionando normalmente.
 
-1. Crie uma conta grátis em <https://dash.cloudflare.com> (não precisa de cartão).
-2. **Workers & Pages › Create › Create Worker**, dê um nome (ex.: `karatube`) › **Deploy**.
-3. **Edit code**, apague tudo e cole o conteúdo de [`worker.js`](worker.js) › **Deploy**. Quem já tinha o proxy antes da versão 1.27.0 precisa repetir este passo: o diagnóstico e o avanço automático dependem do arquivo novo.
-4. Copie o endereço do worker (ex.: `https://karatube.seunome.workers.dev`).
-5. No KaraTube: **Ajustes › Enviar para a TV** › cole o endereço em *Endereço do proxy*.
-6. Na TV: YouTube › Configurações › **Vincular com código da TV**. Digite os 12 dígitos no KaraTube e toque em **Parear**.
-7. O botão de TV da fila e das versões passa a enviar o vídeo.
+1. Crie uma conta grátis em <https://dash.cloudflare.com>.
+2. No painel, abra a página **Workers & Pages** e clique em **Create application**.
+3. Escolha **Start with Hello World!** e clique em **Get started**.
+4. Dê um nome (ex.: `karatube`) e clique em **Deploy**. Isso publica um exemplo, que você vai trocar no passo seguinte.
+5. Clique em **Edit code**, apague tudo, cole o conteúdo de [`worker.js`](worker.js) e clique em **Deploy** de novo.
+6. Copie o endereço do Worker, que termina em `.workers.dev` (ex.: `https://karatube.seunome.workers.dev`). Para conferir, abra-o no navegador: deve aparecer `not found`. É o esperado, porque o proxy só responde aos pedidos do app.
+7. No KaraTube: **Ajustes › Enviar para a TV** › cole o endereço em *Endereço do proxy*.
+8. Na TV: YouTube › Configurações › **Vincular com código da TV**. Digite os 12 dígitos no KaraTube e toque em **Parear**.
+9. O botão de TV da fila e das versões passa a enviar o vídeo.
+
+> Os nomes dos menus foram conferidos na documentação da Cloudflare em novembro de 2026. A Cloudflare muda o painel de tempos em tempos: se um botão não aparecer com o mesmo nome, procure o equivalente ou veja o [guia oficial](https://developers.cloudflare.com/workers/get-started/dashboard/).
+
+**Já tinha o proxy antes da versão 1.27.0 do app?** Atualize o código: **Workers & Pages** › o seu Worker › **Edit code** › apague, cole o `worker.js` atual e **Deploy**. O diagnóstico e o avanço automático dependem dele.
 
 No Modo Festa, o moderador também manda músicas para a TV: o pedido passa pelo aparelho do dono, que é o pareado com a TV.
 
@@ -197,7 +203,7 @@ Uma fila só para todos os aparelhos, com os amigos pedindo músicas pelo celula
 Precisa de um Worker gratuito na Cloudflare, separado do da TV. O passo a passo completo (instalar, atualizar e resolver problemas) está no [LEIA-ME-SALA.md](LEIA-ME-SALA.md).
 
 **Resumo:**
-1. Instale o Worker da festa (uma vez) e copie o endereço dele.
+1. Instale o Worker da festa (uma vez) e copie o endereço dele. Dá para fazer [só pelo site, sem instalar nada no computador](LEIA-ME-SALA.md#1-instalar-o-worker-uma-vez-só).
 2. No aparelho do dono: **Ajustes › Modo Festa** › cole o endereço › **Criar sala**.
 3. Convide com **Copiar link**, **Compartilhar** ou **QR code**.
 4. Escolha o que o convidado pode fazer: **pesquisar**, **navegar** pelo catálogo (com filtros) e quantos **pedidos por pessoa** (1 a 5 ou sem limite).

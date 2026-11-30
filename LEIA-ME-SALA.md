@@ -5,22 +5,41 @@ O Modo Festa junta todos os aparelhos numa **fila só**. Quem cria a festa é o 
 Ele usa um Worker **separado** do proxy da TV (o `worker.js` continua como está). O Worker guarda a fila de cada festa num Durable Object e avisa todos os aparelhos na hora, por WebSocket. É grátis na Cloudflare.
 
 ## 1. Instalar o Worker (uma vez só)
-1. Conta grátis em <https://dash.cloudflare.com> (a mesma da TV serve).
-2. No computador, na pasta com os arquivos do KaraTube (`worker-sala.js` e `wrangler-sala.toml`):
-   ```
-   npx wrangler login
-   npx wrangler deploy -c wrangler-sala.toml
-   ```
-3. Ele mostra o endereço, algo como `https://karatube-sala.seunome.workers.dev`. Abra esse endereço no navegador: deve aparecer `karatube-sala ok`.
+A conta grátis é a mesma da TV, se você já tiver uma (<https://dash.cloudflare.com>). O Worker da festa usa um **Durable Object**, que é criado a partir do arquivo `wrangler-sala.toml`. Por isso **não serve** criar um "Hello World" e colar o código: use um dos dois caminhos abaixo.
 
-A primeira instalação precisa do `wrangler` (é ele que cria o Durable Object). Pelo painel da Cloudflare dá para **atualizar** depois, mas não instalar do zero.
+### Caminho A — pelo site, ligando ao GitHub (sem instalar nada)
+1. Tenha a sua cópia do KaraTube no GitHub: em <https://github.com/thyagoa/karatube>, clique em **Fork** › **Create fork**.
+2. No painel da Cloudflare, abra **Workers & Pages** e clique em **Create application**.
+3. Escolha **GitHub**, autorize o acesso se for pedido e selecione o seu repositório `karatube`.
+4. Configure o projeto:
+   - **Nome:** `karatube-sala`. Tem de ser igual ao `name` do `wrangler-sala.toml`, senão a publicação falha.
+   - **Build command:** deixe vazio.
+   - **Deploy command:** troque o padrão (`npx wrangler deploy`) por `npx wrangler deploy -c wrangler-sala.toml`. **Sem o `-c wrangler-sala.toml` não funciona.**
+5. Clique em **Save and Deploy** e espere terminar. Se falhar, abra o Worker › **Deployments** › **View build history** para ver o erro.
+
+Com esse caminho, o GitHub fica ligado ao Worker: cada mudança que chega à branch **main** do seu repositório é publicada sozinha.
+
+### Caminho B — pelo computador, com o Wrangler
+Precisa do [Node.js](https://nodejs.org). Numa pasta com os arquivos `worker-sala.js` e `wrangler-sala.toml`:
+```
+npx wrangler login
+npx wrangler deploy -c wrangler-sala.toml
+```
+
+### Conferir
+O endereço do Worker é algo como `https://karatube-sala.seunome.workers.dev` (no caminho B, o próprio comando o mostra). Abra no navegador: deve aparecer `karatube-sala ok`. É esse endereço que vai no app.
+
+> Os nomes dos menus foram conferidos na documentação da Cloudflare em novembro de 2026. A Cloudflare muda o painel de tempos em tempos: se um botão não aparecer com o mesmo nome, procure o equivalente ou veja o [guia oficial](https://developers.cloudflare.com/workers/get-started/dashboard/).
 
 ## 2. Atualizar o Worker quando o app pedir
-Algumas versões do app mudam o `worker-sala.js`. Quando isso acontece, o app novo continua abrindo, mas os recursos novos da festa só funcionam depois de atualizar o Worker:
+Algumas versões do app mudam o `worker-sala.js`. Quando isso acontece, o app novo continua abrindo, mas os recursos novos da festa só funcionam com o Worker atualizado. O que fazer depende de como você instalou:
 
-1. Abra o `worker-sala.js` atual: <https://raw.githubusercontent.com/thyagoa/karatube/main/worker-sala.js> (ou o arquivo da sua cópia) e copie tudo.
-2. Cloudflare › Workers & Pages › **karatube-sala** › **Edit code**.
-3. Apague o código que está lá, cole o novo e clique em **Deploy**. Não mexa em mais nada (o arquivo `wrangler-sala.toml` não é usado aqui).
+**Instalou pelo GitHub (caminho A):** no seu fork, clique em **Sync fork** › **Update branch**. A Cloudflare publica sozinha. Confira no Worker, em **Deployments**, se apareceu uma publicação nova. Não cole código pelo painel: a próxima publicação vinda do GitHub substitui o que foi colado.
+
+**Instalou pelo computador (caminho B):** pegue o `worker-sala.js` atual e rode de novo `npx wrangler deploy -c wrangler-sala.toml`. Sem o computador à mão, dá para colar pelo site:
+1. Abra o [`worker-sala.js` atual](https://raw.githubusercontent.com/thyagoa/karatube/main/worker-sala.js) e copie tudo.
+2. Cloudflare › **Workers & Pages** › **karatube-sala** › **Edit code**.
+3. Apague o código que está lá, cole o novo e clique em **Deploy**. Não mexa em mais nada.
 
 | Versão do app | O que depende do Worker novo |
 |---|---|
@@ -82,7 +101,7 @@ Ao sair da festa, o moderador volta à fila que tinha antes de entrar. O dono, a
 - O convidado vê Aguardando cadastro → Cadastrado. Se o catálogo dele está desatualizado aparece **Atualizar**; depois **Procurar** (busca a música) e o X para dispensar só o dele (só depois de cadastrado).
 - **Recusar (v1.26.0):** num pedido aguardando, dono e moderador têm o botão **Recusar**, que abre uma folha com o motivo (opcional, até 120 caracteres). Quem pediu vê "Pedido recusado" com o motivo (ou "Sem motivo informado") e dispensa pelo X; o pedido some da caixa do dono/moderador na hora. Pedir de novo o mesmo vídeo depois de recusado abre um pedido novo. Exige atualizar o Worker.
 - Um vídeo que já está no catálogo da festa não vira pedido (o convidado recebe o código). Limite: 5 pedidos aguardando por pessoa, 200 no total. Os pedidos ficam guardados no Worker e somem com a festa.
-- **Atualização do Worker:** copie o novo `worker-sala.js` e rode de novo o deploy (mesmo passo da seção 2). Sem isso, o botão aparece mas os pedidos não funcionam.
+- **Atualização do Worker:** siga a seção 2. Sem o Worker atualizado, o botão aparece mas os pedidos não funcionam.
 
 ## 7. Problemas comuns
 - **No moderador, Cantei e Não cantei não travam durante o Avanço automático.** Atualize o Worker da sala (seção 2) e o app em todos os aparelhos.
