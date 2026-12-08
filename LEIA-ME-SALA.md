@@ -43,6 +43,7 @@ Algumas versões do app mudam o `worker-sala.js`. Quando isso acontece, o app no
 
 | Versão do app | O que depende do Worker novo |
 |---|---|
+| 1.30 | O Worker passa a informar a versão; com um Worker anterior, o app mostra "Worker desatualizado" |
 | 1.29 | Moderadores com Cantei / Não cantei travados enquanto o Avanço automático do dono está agindo |
 | 1.26 | Recusar um pedido de cadastro, com motivo |
 | 1.24 | Pedidos de cadastro de vídeo; na lista do convidado, o canal, o status do link e o trecho da letra |
@@ -104,6 +105,8 @@ Ao sair da festa, o moderador volta à fila que tinha antes de entrar. O dono, a
 - **Atualização do Worker:** siga a seção 2. Sem o Worker atualizado, o botão aparece mas os pedidos não funcionam.
 
 ## 7. Problemas comuns
+- **"Worker da sala desatualizado" (v1.30.0).** O app está mais novo que o Worker. Siga a seção 2 e entre de novo na sala. Ver `karatube-sala ok` no navegador só mostra que o Worker está no ar, não que está atualizado.
+- **A lista do convidado mostra "A sala não respondeu".** Toque em Tentar de novo. Se persistir junto com o aviso de Worker desatualizado, atualize o Worker (seção 2); sem o aviso, confira a internet.
 - **No moderador, Cantei e Não cantei não travam durante o Avanço automático.** Atualize o Worker da sala (seção 2) e o app em todos os aparelhos.
 - **No moderador, os botões estão apagados.** O Avanço automático do dono está agindo. Para marcar à mão, o dono desliga a caixa no topo da Fila.
 - **O pedido de cadastro não envia.** O Worker da sala está desatualizado (seção 2).

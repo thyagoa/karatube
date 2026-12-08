@@ -4,6 +4,8 @@
 
 const MAX_Q = 300, MAX_IX = 20000, GUEST_LIMIT = 3, SEARCH_MAX = 40, PAGE = 150;
 const DAY = 86400000, IDLE_DAYS = 3;
+// Versão do Worker, informada ao app. Suba junto com SALA_WV (src/sala.js) quando o app passar a depender de mudança daqui.
+const WORKER_V = 1;
 const enc = new TextEncoder();
 async function sha(s) { const h = await crypto.subtle.digest('SHA-256', enc.encode(s)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
 const cut = (s, n) => String(s == null ? '' : s).slice(0, n);
@@ -123,7 +125,7 @@ export class Sala {
     else if (m.mod && this.meta.mod && await sha('m|' + m.mod) === this.meta.mod) role = 'mod';
     if (role === 'owner' && this.meta.ownerName !== name) { this.meta.ownerName = name; await this.state.storage.put('meta', this.meta); }
     ws.serializeAttachment({ role, dev, name });
-    this.send(ws, Object.assign({ t: 'ready', role, queue: this.q, ixTs: this.ixTs, ixN: this.ix.length, created: !!m.create }, this.cfgMsg(), { t: 'ready' }));
+    this.send(ws, Object.assign({ t: 'ready', wv: WORKER_V, role, queue: this.q, ixTs: this.ixTs, ixN: this.ix.length, created: !!m.create }, this.cfgMsg(), { t: 'ready' }));
     this.send(ws, this.reqView({ role, dev, name }));
     this.bcast(this.presence());
   }

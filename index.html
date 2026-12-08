@@ -287,7 +287,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.29.0",APP_BUILD=1795723347,MGR=false;
+const APP_VERSION="1.30.0",APP_BUILD=1796688110,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -3441,13 +3441,15 @@ const QR = (() => {
    Dono e moderador usam a fila normal do app: D.queue vira um espelho da fila do servidor.
    O convidado usa a tela de convidado: busca e/ou navegação paginada (conforme o dono liga) e pedido. */
 const SALA_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// Versão do Worker que este app espera (WORKER_V em worker-sala.js). Worker anterior à 1.30.0 não informa nada.
+const SALA_WV = 1;
 const SALA_MSG = {
   naoencontrado: 'Código não encontrado.', repetida: 'Essa versão já está na fila.', limite: 'Você já tem 3 músicas na fila.',
   cheia: 'A fila está cheia.', espere: 'Muitos códigos errados. Espere um pouco.'
 };
 const SALA = {
   ws: null, st: 'off', queue: [], search: true, browse: false, limit: 3, own: '', theme: '', stale: false, syncing: false, gTs: 0, lastRx: 0, gReq: {}, g: { q: '', sort: 't', f: { l: [], d: [], og: '', o: '', p: '', g: [] }, openId: null, cache: {}, fac: null, ly: {} }, who: { owner: false, mods: 0, guests: 0 }, ixTs: 0, ixN: 0, tries: 0, timer: null, hb: null,
-  createMsg: null, pend: {}, tvp: {}, results: null, gq: '', gTimer: null, reqs: [], reqSent: {},
+  wv: 0, oldTold: '', LIST_WAIT: 10000, createMsg: null, pend: {}, tvp: {}, results: null, gq: '', gTimer: null, reqs: [], reqSent: {},
   cfg() { return D.settings.sala || null; },
   url() { return (D.settings.salaUrl || '').trim().replace(/\/+$/, ''); },
   name() { const n = (D.settings.salaName || '').trim(); if (n) return n; const dv = devInfo(); return dv && dv.name ? dv.name : 'Convidado'; },
@@ -3457,6 +3459,7 @@ const SALA = {
   guest() { return SALA.member() && SALA.role() === 'guest'; },
   relayTV() { return SALA.member() && SALA.role() === 'mod'; },
   live() { return SALA.st === 'on' && !!SALA.ws; },
+  outdated() { return SALA.live() && SALA.wv < SALA_WV; },
   qrSvg(px) { const l = SALA.link(), k = l + '|' + px; if (SALA._qk !== k) { SALA._qk = k; SALA._qv = QR.svg(l, px) || ''; } return SALA._qv; },
   link() { const c = SALA.cfg(); return new URL('./', location.href).href + '#sala=' + c.code + '&w=' + encodeURIComponent(SALA.url()); },
   newCode() { const a = new Uint8Array(10); crypto.getRandomValues(a); return Array.from(a, x => SALA_ALPHA[x % SALA_ALPHA.length]).join(''); },
@@ -3546,7 +3549,8 @@ const SALA = {
     switch (m.t) {
       case 'ready': {
         if (!c) return;
-        SALA.st = 'on'; SALA.tries = 0; SALA.lastRx = Date.now(); c.role = m.role; c.was = true; SALA.queue = m.queue || []; SALA.cfgApply(m); SALA.ixTs = m.ixTs || 0; SALA.ixN = m.ixN || 0; SALA.gTs = SALA.ixTs; SALA.stale = false;
+        SALA.st = 'on'; SALA.tries = 0; SALA.lastRx = Date.now(); c.role = m.role; c.was = true; SALA.queue = m.queue || []; SALA.cfgApply(m); SALA.ixTs = m.ixTs || 0; SALA.ixN = m.ixN || 0; SALA.gTs = SALA.ixTs; SALA.stale = false; SALA.wv = m.wv || 0;
+        if (SALA.wv < SALA_WV && m.role !== 'guest' && SALA.oldTold !== c.code) { SALA.oldTold = c.code; toast('O Worker da sala está desatualizado. Veja Ajustes › Modo Festa.', { ms: 8000 }); }
         if (m.role !== 'owner') delete c.ownerKey; else { SALA.send({ t: 'cfg', theme: SALA.ownerTheme() }, true); AUTO.tell(); }
         if (SALA.shared()) {
           if (!c.synced) {
@@ -3698,16 +3702,23 @@ const SALA = {
     if ((!SALA.browse && !t.length) || SALA.gShort(t) || !SALA.live()) { if (!quiet) SALA.gPaint(); return; }
     const k = SALA.gKey();
     if (!SALA.g.cache[k]) SALA.g.cache[k] = { items: [], total: 0, end: false, loading: false };
+    SALA.g.cache[k].fail = false;
     if (!SALA.g.cache[k].items.length) SALA.gMore(); else if (!quiet) SALA.gPaint();
   },
   // pede o próximo bloco de 150 músicas (40 na busca); chamado pela rolagem
   gMore() {
-    const k = SALA.gKey(), c = SALA.g.cache[k]; if (!c || c.loading || c.end || c.dis) return;
+    const k = SALA.gKey(), c = SALA.g.cache[k]; if (!c || c.loading || c.end || c.dis || c.fail) return;
     const g = SALA.g, t = SALA.gToks(), id = uid();
     c.loading = true; SALA.gReq[id] = k;
     if (!SALA.send({ t: 'list', id, off: c.items.length, q: t, f: g.f, sort: g.sort }, true)) { c.loading = false; delete SALA.gReq[id]; }
+    else setTimeout(() => {   // Worker antigo ignora o pedido: sem isto a tela ficaria em "Carregando…" para sempre
+      if (SALA.gReq[id] !== k) return;
+      delete SALA.gReq[id]; c.loading = false; c.fail = true; SALA.gShow();
+    }, SALA.LIST_WAIT);
     SALA.gPaint();
   },
+  gRetry() { const c = SALA.gCur(); if (!c) return SALA.gStart(); c.fail = false; SALA.gMore(); },
+  gShow() { const s = typeof sh === 'function' ? sh() : null; if (s && s.type === 'gfilters') render(); else SALA.gPaint(); },
   gRecv(m) {
     const k = SALA.gReq[m.id]; delete SALA.gReq[m.id]; const c = k && SALA.g.cache[k]; if (!c) return;
     c.loading = false;
@@ -3718,8 +3729,7 @@ const SALA = {
       c.end = !(m.items || []).length || c.items.length >= c.total;
       if (m.fac) SALA.g.fac = m.fac;
     }
-    const s = typeof sh === 'function' ? sh() : null;
-    if (s && s.type === 'gfilters') render(); else SALA.gPaint();
+    SALA.gShow();
   },
   gPaint() { const e = $('#gres'); if (e) { e.innerHTML = SALA.guestResults(); if (typeof observeMore === 'function') observeMore(); } },
   gFilterN() { const f = SALA.g.f; return f.l.length + f.d.length + (f.og ? 1 : 0) + (f.o ? 1 : 0) + (f.p ? 1 : 0) + f.g.length; },
@@ -3775,9 +3785,11 @@ const SALA = {
     if (SALA.gWait) return hint('Muitas buscas seguidas. Espere um instante.');
     const c = SALA.gCur(); if (!c) return SALA.live() ? '' : hint('Sem conexão com a sala.');
     if (c.dis) return hint('A busca está desligada nesta sala. Digite o código da música e toque em Pedir.');
+    const retry = `<div style="padding:6px 0 14px;text-align:center"><div class="muted" style="font-size:13px;margin-bottom:4px">A sala não respondeu.${SALA.outdated() ? ' O Worker dela está desatualizado.' : ''}</div>${btn('Tentar de novo', 'gRetry', { cls: 'text' })}</div>`;
+    if (!c.items.length && c.fail) return retry;
     if (!c.items.length) return c.loading ? hint('Carregando…') : hint('Nada encontrado.' + (SALA.gFilterN() ? ' Tente tirar algum filtro.' : ' Se você tem o código completo, digite-o e toque em Pedir.'));
     return `<div class="muted" style="font-size:12px;font-weight:700;margin:2px 2px 8px">${c.total} ${c.total === 1 ? 'música' : 'músicas'}</div>` + c.items.map(SALA.gSong).join('')
-      + (c.end ? '' : `<div id="gmore" data-act="gMore" style="padding:6px 0 14px;text-align:center" class="muted">${c.loading ? 'Carregando…' : btn('Mostrar mais', 'gMore', { cls: 'text' })}</div>`);
+      + (c.end ? '' : c.fail ? retry : `<div id="gmore" data-act="gMore" style="padding:6px 0 14px;text-align:center" class="muted">${c.loading ? 'Carregando…' : btn('Mostrar mais', 'gMore', { cls: 'text' })}</div>`);
   },
   gControls() {
     if (!SALA.browse) return '';
@@ -3813,6 +3825,7 @@ const SALA = {
         <button data-act="gSync" aria-label="${slab}" style="${hbtn}"><span style="display:flex;${SALA.syncing ? 'animation:sp .8s linear infinite' : ''}">${ic('gsync', 22, 2.2)}</span><span style="position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;border:2px solid var(--surface);box-sizing:border-box;background:${sdot}"></span></button>
         <button data-act="gQr" aria-label="Mostrar o QR code da festa" style="${hbtn};padding:4px"><span style="display:flex;width:30px;height:30px;border-radius:4px;overflow:hidden;background:#fff;line-height:0">${SALA.qrSvg(30)}</span></button>
       </div>
+      ${SALA.outdated() ? `<div class="banner" id="wold" style="margin:4px 16px 8px;border-left-color:#E08A00;font-size:13px;font-weight:700">O Worker desta festa está desatualizado. Avise o dono: a lista de músicas pode não aparecer.</div>` : ''}
       ${away ? `<div class="banner" style="margin:4px 16px 8px;border-left-color:#E08A00;font-size:13px;font-weight:700">Sem conexão com a sala. Tentando reconectar…</div>` : ''}
       ${SALA.stale && live ? `<div class="banner" style="margin:4px 16px 8px;border-left-color:var(--accent)"><div class="fx ac g8"><span class="fx1" style="font-size:13px;font-weight:700">Há músicas novas no catálogo. Toque em atualizar para ver.</span>${btn('Atualizar', 'gSync', { cls: 'primary sm' })}</div></div>` : ''}
       <div class="scroll pad" data-sk="guest" style="padding-bottom:20px">
@@ -3850,6 +3863,7 @@ const SALA = {
     return `<div class="card">${head}
       <div class="mono" style="font-size:26px;font-weight:800;letter-spacing:.1em;margin-top:10px">${esc(c.code)}</div>
       <div class="muted" style="font-size:12px;margin-top:2px">${SALA.st === 'on' ? n + (n === 1 ? ' aparelho conectado' : ' aparelhos conectados') + (SALA.who.owner ? '' : ' · dono offline (sem TV)') : 'Sem conexão com a sala.'}${SALA.shared() ? ' · catálogo na sala: ' + SALA.ixN + ' versões' : ''}</div>
+      ${SALA.outdated() ? `<div class="banner" id="wold" style="margin:10px 0 0;border-left-color:#E08A00;font-size:13px"><b>Worker da sala desatualizado.</b> Parte da festa pode não funcionar. Quem instalou pelo GitHub: no fork, <b>Sync fork › Update branch</b>. Pelo computador: publique o <span class="mono">worker-sala.js</span> de novo.</div>` : ''}
       ${nameF}
       <div class="fx g8" style="margin-top:10px;flex-wrap:wrap">${btn('Copiar link', 'salaCopy', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' })}${btn('Compartilhar', 'salaShare', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' })}${btn('QR code', 'salaQr', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' })}</div>
       ${ui.salaQr ? `<div class="qrbox" style="margin-top:10px;text-align:center"><div style="display:inline-block;border-radius:12px;overflow:hidden;background:#fff;line-height:0">${QR.svg(SALA.link(), 232) || ''}</div><div class="muted" style="font-size:12px;margin-top:6px">Aponte a câmera do outro aparelho para entrar na sala.</div></div>` : ''}
@@ -3922,7 +3936,8 @@ Object.assign(ACT, {
     else { SALA.g.q = v; SALA.gStart(); }
   },
   gRm(d) { SALA.rm(d.q); },
-  gMore() { SALA.gMore(); }
+  gMore() { SALA.gMore(); },
+  gRetry() { SALA.gRetry(); }
 });
 function salaInit() {
   const m = /^#sala=([A-Za-z0-9]+)(?:&w=(.*))?$/.exec(location.hash || '');
@@ -3960,7 +3975,7 @@ SHEETS.gfilters = () => {
   const lab = (v, k) => esc(v) + ' · ' + k;
   const multi = (list, act, cur, fmt) => `<div class="chips">${list.map(([v, k]) => chipB((fmt ? fmt(v) : esc(v)) + ' · ' + k, act, cur.includes(v), { v })).join('')}</div>`;
   const one = (list, field, cur) => `<div class="chips">${list.map(([v, k]) => chipB(lab(v, k), 'gfSet', cur === v, { f: field, v })).join('')}</div>`;
-  const body = !fac ? '<div class="muted" style="padding:10px 2px">Carregando os filtros…</div>' : [
+  const body = !fac ? '<div class="muted" style="padding:10px 2px">' + (c && c.fail ? 'A sala não respondeu. Feche e tente de novo.' : 'Carregando os filtros…') + '</div>' : [
     fac.l.length ? sec('Idioma · pode marcar vários', multi(fac.l, 'gfLang', f.l)) : '',
     fac.d.length ? sec('Década · pode marcar várias', multi(fac.d, 'gfDec', f.d, v => 'Anos ' + v)) : '',
     fac.og.length ? sec('Origem', one(fac.og, 'og', f.og)) : '',
