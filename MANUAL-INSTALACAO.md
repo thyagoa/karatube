@@ -136,7 +136,7 @@ Para cadastrar com teclado e tela grande.
 
 Faça os passos 1 a 4 e depois **Ajustes › Backup (só para você) › Importar**. Com a sincronização ligada, o catálogo sobe para o seu GitHub.
 
-Um catálogo grande, com muitas capas, demora na **primeira** sincronização. Deixe o app aberto, com a tela ligada, e acompanhe o andamento no cartão da sincronização.
+Um catálogo grande, com muitas capas, demora na **primeira** sincronização. Deixe o app em primeiro plano, com a tela ligada, e acompanhe o andamento no cartão da sincronização.
 
 ---
 

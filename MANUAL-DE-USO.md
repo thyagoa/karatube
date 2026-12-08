@@ -46,6 +46,21 @@ Para quem já [instalou](MANUAL-INSTALACAO.md). Vá direto ao assunto:
 
 No celular, a barra acima do menu mostra a música da vez, com **abrir a fila**, **Cantei**, **Não cantei** e **TV**. Se o vídeo não funcionar, use **Link quebrado** (a música continua na fila).
 
+### Quando o app precisa ficar aberto e com a tela ligada
+
+**Em primeiro plano** quer dizer: o KaraTube é o app que está na tela, não outro (como o YouTube) por cima dele.
+
+| Situação | App em primeiro plano e tela ligada? |
+|---|---|
+| Procurar, cadastrar, montar a fila, marcar Cantei | Só enquanto você usa |
+| Mandar um vídeo para a [TV](LEIA-ME-TV.md) | Só no momento do envio; depois a TV toca sozinha |
+| **[Avanço automático](LEIA-ME-TV.md#avanço-automático)** | **Sim, o tempo todo**, no aparelho que mandou o vídeo para a TV |
+| **[Modo Festa](LEIA-ME-SALA.md), aparelho do dono** | **Sim**, principalmente para o Avanço automático e para os moderadores mandarem para a TV |
+| Modo Festa, convidados | Não; ao voltar ao app, ele reconecta. A fila fica guardada na sala |
+| Primeira sincronização grande | Sim, até terminar |
+
+No Avanço automático e no Modo Festa, o app pede ao Android para a tela não apagar sozinha. Isso **não** vale se você apertar o botão de bloqueio ou trocar para outro app. Numa festa, deixe o KaraTube na frente e o aparelho na tomada.
+
 ## 4. Listas e histórico
 
 - Crie listas para juntar músicas. **Usar** adiciona a lista à fila ou substitui a fila (a música tocando continua, a não ser que você marque a caixa).

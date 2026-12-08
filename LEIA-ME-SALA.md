@@ -85,6 +85,8 @@ No aparelho que vai ser o **dono** (de preferência o que está pareado com a TV
 
 O endereço do Worker fica protegido depois de preenchido. Para mudar, saia da sala e use **Trocar endereço**.
 
+⚠️ **Durante a festa, no aparelho do dono: KaraTube em primeiro plano e tela ligada.** Sem isso, os moderadores não conseguem mandar para a TV e o Avanço automático não passa de música. O app pede ao Android para a tela não apagar sozinha, mas o botão de bloqueio e a troca para outro app (como o YouTube) interrompem. Os convidados não precisam disso. Veja a [tabela por situação](MANUAL-DE-USO.md#quando-o-app-precisa-ficar-aberto-e-com-a-tela-ligada).
+
 ## 3. Convidar
 
 Use **Copiar link**, **Compartilhar** ou **QR code**. O convidado abre, digita o nome e entra.
@@ -170,7 +172,7 @@ Durante a publicação as conexões caem por alguns segundos; os aparelhos recon
 - [ ] **Convidados podem navegar** ligado, se quiser que vejam a lista
 - [ ] TV pareada e um vídeo de teste enviado
 - [ ] Um segundo aparelho entrou pelo link e viu o catálogo
-- [ ] Aparelho do dono na tomada
+- [ ] Aparelho do dono na tomada, com o KaraTube em primeiro plano e a tela ligada
 
 ## 11. Segurança e limites
 

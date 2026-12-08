@@ -217,12 +217,12 @@ Atualize o app. Se continuar, use o **Diagnóstico da TV** e copie o resultado.
 ### O Avanço automático não passou para a próxima
 - A caixa está marcada no topo da Fila?
 - A música foi enviada pelo app?
-- O app ficou aberto, com a tela ligada?
+- O app ficou em primeiro plano, com a tela ligada? Bloquear o aparelho ou trocar para outro app interrompe ([quando isso é preciso](MANUAL-DE-USO.md#quando-o-app-precisa-ficar-aberto-e-com-a-tela-ligada)).
 - O proxy é antigo? [Atualize o `worker.js`](LEIA-ME-TV.md#atualizar-o-proxy).
 - Em festa: se a sala caiu por mais de 2 minutos, marque **Cantei** e envie a próxima.
 
 ### Moderador não consegue mandar para a TV
-O aparelho do dono precisa estar aberto, conectado à festa e pareado com a TV.
+O aparelho do dono precisa estar com o KaraTube em primeiro plano e a tela ligada, conectado à festa e pareado com a TV.
 
 ---
 
