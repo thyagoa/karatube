@@ -69,7 +69,9 @@ Com a TV pareada, dá para deixar a fila andar sozinha: veja [Avanço automátic
 - **Filtros e ordenação:** idioma (marque quantos quiser), década (calculada pelo ano), origem, voz, tipo de vídeo, tags, nota, status do link. O campo de busca tem um X para limpar o texto.
 - **Ajustes › Idiomas:** lista os idiomas com a contagem de músicas, permite criar e remover os seus e ligar a categoria "Sem idioma". A lista é sincronizada entre os aparelhos.
 - **Ajustes › Ícone da fila:** escolhe o desenho do botão de adicionar à fila.
-- **Botão Sync** (barra de baixo / trilho): sincroniza na hora. Verde = em dia, vermelho = erro.
+- **Botão Sync** (barra de baixo / trilho): sincroniza na hora. Verde = em dia, vermelho = erro. Estando nos Ajustes, a tela vai até o cartão da sincronização.
+- **Ajustes › Sincronizar com o GitHub:** mostra o andamento (com a contagem das capas) e, se algo falhar, o erro, o passo em que parou, **Tentar de novo** e **Copiar detalhes**. Quando nada mudou, a sincronização termina com uma consulta só.
+- **Quando sincroniza sozinho:** ao abrir o app e logo depois de uma edição. Depois de uma música cantada ele espera 3 minutos, para juntar várias num envio só.
 - **Ajustes › Organizar códigos:** tira os buracos da numeração (000001, 000002, 000003…). Por segurança o botão fica escondido: toque em **Mostrar opção de reorganizar** para ele aparecer. Sincronize os outros aparelhos antes de cadastrar depois disso.
 - **Ajustes › Backup (só para você):** salva uma cópia completa (Drive, WhatsApp…) e importa de volta. Para dar músicas a um amigo use **Exportar para outra pessoa** (veja a [seção 7](#7-trocar-músicas-com-um-amigo)).
 

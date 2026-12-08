@@ -287,7 +287,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.30.0",APP_BUILD=1796688110,MGR=false;
+const APP_VERSION="1.31.0",APP_BUILD=1796689926,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -1456,12 +1456,20 @@ function applyImport(plan) {
    Mesclagem por registro: vence o mais recente (updated). Exclusões viajam como
    "tombstones" (D.sync.tomb). A fila e os ajustes NÃO são sincronizados.
    ===================================================================== */
-const SYNC = { busy: false, timer: null, applying: false, lastTry: 0 };
+const SYNC = { busy: false, timer: null, due: 0, applying: false, lastTry: 0, prog: null, result: '', note: '', tick: null, PAR: 8, BATCH: 4000000, LAZY: 180000 };
 const ghCfg = () => D.settings.gh || null;
 const ghOn = () => { const g = ghCfg(); return !!(g && g.token && g.repo); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 const b64 = t => { const u = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
 
+async function ghError(r, method, path) {
+  const e = new Error('HTTP ' + r.status); e.status = r.status;
+  let msg = ''; try { msg = (await r.json()).message || ''; } catch (x) { }
+  e.detail = method + ' ' + path.split('?')[0] + ' → ' + r.status + (msg ? ' · ' + msg : '');
+  const after = parseInt(r.headers.get('retry-after') || '', 10), left = r.headers.get('x-ratelimit-remaining'), reset = parseInt(r.headers.get('x-ratelimit-reset') || '', 10);
+  if (r.status === 429 || (r.status === 403 && (after > 0 || left === '0' || /rate limit/i.test(msg)))) { e.limit = true; e.wait = after > 0 ? after : (left === '0' && reset ? Math.max(60, reset - Math.floor(Date.now() / 1000)) : 60); }
+  return e;
+}
 async function gh(path, o) {
   const g = ghCfg(); o = o || {};
   const r = await fetch('https://api.github.com/repos/' + g.repo + path, {
@@ -1469,13 +1477,14 @@ async function gh(path, o) {
     headers: Object.assign({ Authorization: 'Bearer ' + g.token, Accept: o.accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, o.body ? { 'Content-Type': 'application/json' } : {}),
     body: o.body ? JSON.stringify(o.body) : undefined
   });
-  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  if (!r.ok) throw await ghError(r, o.method || 'GET', path);
   return o.text ? r.text() : (r.status === 204 ? null : r.json());
 }
 function ghErrMsg(e) {
   if (!e) return 'Erro desconhecido.';
+  if (e.limit) { const m = Math.ceil((e.wait || 60) / 60); return 'O GitHub pediu para esperar. Tente de novo em ' + m + (m === 1 ? ' minuto.' : ' minutos.'); }
   if (e.status === 401) return 'Token inválido ou expirado. Gere outro no GitHub.';
-  if (e.status === 403) return 'O GitHub recusou (limite de uso ou token sem permissão).';
+  if (e.status === 403) return 'O GitHub recusou: o token não tem permissão para gravar neste repositório.';
   if (e.status === 404) return 'Repositório não encontrado, ou o token não tem acesso a ele.';
   if (e.message === 'Failed to fetch' || e.name === 'TypeError') return 'Sem conexão com o GitHub.';
   return 'Falha na sincronização: ' + (e.message || 'erro');
@@ -1534,9 +1543,9 @@ function mergeRemote(rem) {
   const rh = new Set((rem.history || []).map(h => h.id)); if (D.history.some(h => !rh.has(h.id))) stat.remote++;
   return stat;
 }
-function serialize() {
+function serialize(at) {
   return JSON.stringify({
-    app: 'karatube', v: 1, at: now(),
+    app: 'karatube', v: 1, at: at === undefined ? now() : at,
     songs: D.songs.map(s => { const c = Object.assign({}, s); if (c.art && c.art.startsWith('data:')) { c.artFile = 'capas/' + c.id + '-' + hashStr(c.art) + '.txt'; delete c.art; } return c; }),
     versions: D.versions, lists: D.lists, langs: langRecs(), langEmpty: { on: langEmptyOn(), updated: D.settings.langEmptyAt || 0 }, history: D.history, tomb: D.sync.tomb
   });
@@ -1593,21 +1602,123 @@ async function renumberAll() {
 }
 function markKnown() { D.sync.known = { s: D.songs.map(x => x.id), v: D.versions.map(x => x.code), l: D.lists.map(x => x.id), g: langsCustom() }; }
 
+/* ---------- progresso e resultado (cartão "Sincronizar com o GitHub") ---------- */
+const SYNC_STEPS = [['check', 'Verificando o que mudou'], ['down', 'Baixando o catálogo'], ['covers', 'Baixando capas'], ['up', 'Enviando capas'], ['send', 'Enviando mudanças']];
+function syncBox() {
+  const g = ghCfg(); if (!g) return '';
+  const p = SYNC.prog;
+  if (SYNC.busy && p) {
+    const cur = SYNC_STEPS.findIndex(x => x[0] === p.step), sec = Math.floor((now() - p.t0) / 1000);
+    const rows = SYNC_STEPS.map(([k, label], i) => {
+      const on = i === cur, count = on && p.n ? p.i + ' de ' + p.n : '';
+      return `<div class="fx ac g8" style="font-size:13px;line-height:1.7;${i > cur ? 'color:var(--muted)' : ''}${on ? 'font-weight:800' : ''}"><span style="width:14px;text-align:center;color:${i < cur ? 'var(--ok)' : on ? 'var(--accent)' : 'var(--muted)'}">${i < cur ? '✓' : on ? '●' : '○'}</span><span class="fx1">${label}</span><span class="mono" style="font-size:12px">${count}</span></div>${on && p.n ? `<div style="height:6px;border-radius:3px;background:var(--line);margin:2px 0 4px 22px;overflow:hidden"><div style="height:100%;width:${Math.round(100 * p.i / p.n)}%;background:var(--accent)"></div></div>` : ''}`;
+    }).join('');
+    return `<div class="banner" role="status" style="margin:10px 0 0;border-left-color:var(--accent)"><div class="fx ac g8"><b class="fx1">Sincronizando…</b><span class="mono muted" style="font-size:12px">${Math.floor(sec / 60)}:${pad(sec % 60, 2)}</span></div>${rows}</div>`;
+  }
+  if (g.err) return `<div class="banner" role="alert" style="margin:10px 0 0;border-left-color:var(--danger)"><b style="color:var(--danger)">Não sincronizou${g.errStep ? ' (parou em: ' + esc(g.errStep) + ')' : ''}</b><div style="font-size:13px;margin-top:4px">${esc(g.err)}</div><div class="fx g8" style="margin-top:8px;flex-wrap:wrap">${btn('Tentar de novo', 'ghSync', { cls: 'primary sm' })}${btn('Copiar detalhes', 'ghCopyErr', { cls: 'text sm' })}</div></div>`;
+  const t = SYNC.note || SYNC.result;
+  return t ? `<div class="banner" role="status" style="margin:10px 0 0;border-left-color:${SYNC.note ? 'var(--star)' : 'var(--ok)'};font-size:13px;font-weight:700">${esc(t)}</div>` : '';
+}
+function syncPaint() { const e = document.getElementById('syncbox'); if (e) e.innerHTML = syncBox(); }
+function syncStep(step, n) { const p = SYNC.prog; if (!p) return; p.step = step; p.i = 0; p.n = n || 0; syncPaint(); }
+function syncCount() { const p = SYNC.prog; if (!p) return; p.i++; syncPaint(); }
+
+/* ---------- "mudou algo?" ---------- */
+// assinatura do que este aparelho tem: muda com qualquer edição, sem depender de marcar o que foi alterado
+function localSig(text) {
+  const me = devInfo() || {};
+  return hashStr((text === undefined ? serialize(0) : text) + JSON.stringify([me.name, me.slot, (D.settings.devDel || []).length]));
+}
+// consulta condicional: se nada foi gravado no repositório desde o etag, o GitHub responde 304 (sem corpo e sem gastar cota)
+async function ghRef(etag) {
+  const g = ghCfg();
+  if (!g.branch) { const info = await gh(''); g.branch = info.default_branch || 'main'; }
+  const h = { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (etag) h['If-None-Match'] = etag;
+  const path = '/git/ref/heads/' + encodeURIComponent(g.branch);
+  const r = await fetch('https://api.github.com/repos/' + g.repo + path, { cache: 'no-store', headers: h });
+  if (r.status === 304) return { same: true, etag };
+  if (r.status === 404 || r.status === 409) return null;   // repositório vazio
+  if (!r.ok) throw await ghError(r, 'GET', path);
+  const j = await r.json(); return { etag: r.headers.get('etag') || '', sha: j.object && j.object.sha };
+}
+async function ghUnchanged() {
+  const g = ghCfg(), st = D.sync.state;
+  if (!g.last || !st || st.repo !== g.repo || !syncReady() || st.sig !== localSig()) return false;
+  const ref = await ghRef(st.etag); if (!ref) return false;
+  if (ref.same) return true;
+  // algo foi gravado (por exemplo, o listador): olha só a raiz
+  const t = await gh('/git/trees/' + encodeURIComponent(g.branch));
+  const m = {}; (t.tree || []).forEach(x => { m[x.path] = x.sha; });
+  if (m['catalogo.json'] !== st.cat || m['dispositivos.json'] !== st.dev) return false;
+  st.etag = ref.etag; return true;
+}
+
+/* ---------- capas ---------- */
+async function pool(list, n, fn) {
+  let i = 0, stop = null;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (i < list.length && !stop) { const x = list[i++]; try { await fn(x); } catch (e) { stop = e; } }
+  }));
+  if (stop) throw stop;
+}
+const fatal = e => e && (e.limit || e.status === 401 || e.status === 403);
+async function getCovers(want, tree) {
+  const failed = [];
+  await pool(want, SYNC.PAR, async ({ s, file }) => {
+    try { s.art = await ghBlob(tree[file]); }
+    catch (e) { if (fatal(e)) throw e; failed.push(s); }
+    syncCount();
+  });
+  return failed;
+}
+async function putOne(x) { try { await ghPut(x.path, x.content, null, 'Capa ' + x.id); } catch (e) { if (e.status !== 422) throw e; } syncCount(); }
+// várias capas num commit só (API Git Data); se não der, envia uma a uma como antes
+async function putCovers(list) {
+  if (list.length < 2) { for (const x of list) await putOne(x); return; }
+  const g = ghCfg(); let i = 0;
+  while (i < list.length) {
+    const part = []; let size = 0;
+    while (i < list.length && part.length < 100 && (!part.length || size + list[i].content.length <= SYNC.BATCH)) { size += list[i].content.length; part.push(list[i++]); }
+    let done = false;
+    for (let attempt = 0; attempt < 3 && !done; attempt++) {
+      try {
+        const ref = await ghRef(''); if (!ref) break;
+        const head = await gh('/git/commits/' + ref.sha);
+        const tree = await gh('/git/trees', { method: 'POST', body: { base_tree: head.tree.sha, tree: part.map(x => ({ path: x.path, mode: '100644', type: 'blob', content: x.content })) } });
+        const commit = await gh('/git/commits', { method: 'POST', body: { message: 'Capas (' + part.length + ') · ' + devName(), tree: tree.sha, parents: [ref.sha] } });
+        await gh('/git/refs/heads/' + encodeURIComponent(g.branch), { method: 'PATCH', body: { sha: commit.sha } });
+        done = true;
+      } catch (e) { if (fatal(e) || e.name === 'TypeError') throw e; if (e.status !== 422 && e.status !== 409) break; }
+    }
+    if (done) part.forEach(syncCount); else for (const x of part) await putOne(x);
+  }
+}
+
 async function ghSyncNow(manual) {
-  if (!ghOn()) return; if (SYNC.busy) return;
-  if (!navigator.onLine) { if (manual) toast('Sem internet. Tento de novo quando voltar.'); return; }
-  SYNC.busy = true; SYNC.lastTry = now(); ui.syncMsg = 'Sincronizando…'; render();
+  if (!ghOn()) return;
+  if (SYNC.busy) { syncPaint(); return; }
+  if (!navigator.onLine) { SYNC.note = 'Sem internet. Tento de novo quando voltar.'; syncPaint(); if (manual) toast(SYNC.note); return; }
+  clearTimeout(SYNC.timer); SYNC.due = 0;
   const g = ghCfg(); let summary = '';
+  SYNC.busy = true; SYNC.lastTry = now(); SYNC.note = ''; SYNC.result = ''; SYNC.prog = { t0: now(), step: 'check', i: 0, n: 0 }; g.err = ''; g.errStep = ''; g.errDetail = ''; ui.syncMsg = 'Sincronizando…'; render();
+  clearInterval(SYNC.tick); SYNC.tick = setInterval(syncPaint, 1000);
+  const took = () => { const s = Math.round((now() - SYNC.prog.t0) / 1000); return s < 1 ? 'menos de 1 s' : s + ' s'; };
   try {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    if (await ghUnchanged()) {
+      g.last = now(); summary = 'Tudo em dia.'; SYNC.result = 'Nada mudou · ' + took();
+      save('settings', 'sync');
+    } else for (let attempt = 0; attempt < 3; attempt++) {
+      syncStep('down');
+      const ref = await ghRef('');   // antes de ler: o que for gravado depois disto aparece na próxima consulta
       const tree = await ghTree();
       let rem = { songs: [], versions: [], lists: [], history: [], tomb: {} }; const catSha = tree['catalogo.json'];
       if (catSha) rem = JSON.parse(await ghBlob(catSha));
       if (!g.last && (rem.songs || []).length && D.songs.length && !confirm('Este aparelho tem ' + D.songs.length + ' músicas e o GitHub já tem ' + rem.songs.length + '. Juntar os dois catálogos?')) { throw Object.assign(new Error('cancel'), { cancel: true }); }
-      let reg = { devices: [] }; const regSha = tree['dispositivos.json'];
+      let reg = { devices: [] }; const regSha = tree['dispositivos.json']; let devSha = regSha;
       if (regSha) { try { reg = JSON.parse(await ghBlob(regSha)); } catch (e) { reg = { devices: [] }; } }
       if (reconcileDevices(reg)) {
-        try { await ghPut('dispositivos.json', JSON.stringify(reg, null, 1), regSha, 'Aparelhos · ' + devName()); }
+        try { const r = await ghPut('dispositivos.json', JSON.stringify(reg, null, 1), regSha, 'Aparelhos · ' + devName()); devSha = r && r.content && r.content.sha; }
         catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) continue; throw e; }
       }
       D.settings.devs = reg.devices;
@@ -1617,27 +1728,39 @@ async function ghSyncNow(manual) {
       // capas vindas do GitHub
       const remArt = {}; (rem.songs || []).forEach(s => { if (s.artFile) remArt[s.id] = s; });
       const stat = mergeRemote(rem);
+      const want = [];
       for (const s of D.songs) {
-        const rs = remArt[s.id];
-        if (rs && !s.art && oldArt[s.id] && oldArt[s.id].startsWith('data:') && ('capas/' + s.id + '-' + hashStr(oldArt[s.id]) + '.txt') === rs.artFile) s.art = oldArt[s.id];
-        if (rs && !s.art && tree[rs.artFile]) { try { s.art = await ghBlob(tree[rs.artFile]); stat.local++; } catch (e) { } }
-        else if (rs && s.art && s.art.startsWith('data:') && ('capas/' + s.id + '-' + hashStr(s.art) + '.txt') !== rs.artFile && (rs.updated || 0) > (s.updated || 0) && tree[rs.artFile]) { try { s.art = await ghBlob(tree[rs.artFile]); stat.local++; } catch (e) { } }
+        const rs = remArt[s.id]; if (!rs) continue;
+        if (!s.art && oldArt[s.id] && oldArt[s.id].startsWith('data:') && ('capas/' + s.id + '-' + hashStr(oldArt[s.id]) + '.txt') === rs.artFile) s.art = oldArt[s.id];
+        if (!tree[rs.artFile]) continue;
+        if (!s.art || (s.art.startsWith('data:') && ('capas/' + s.id + '-' + hashStr(s.art) + '.txt') !== rs.artFile && (rs.updated || 0) > (s.updated || 0))) want.push({ s, file: rs.artFile });
       }
-      D.songs.forEach(x => { delete x.artFile; });
+      let failed = [];
+      if (want.length) { syncStep('covers', want.length); failed = await getCovers(want, tree); stat.local += want.length - failed.length; }
+      // quem falhou mantém a referência à capa, para ela não sumir do GitHub
+      const keep = new Set(failed.filter(s => !s.art).map(s => s.id));
+      D.songs.forEach(x => { if (keep.has(x.id)) x.artFile = remArt[x.id].artFile; else delete x.artFile; });
       // capas novas daqui
-      let up = 0;
+      const ups = [];
       for (const s of D.songs) {
         if (s.art && s.art.startsWith('data:')) {
           const p = 'capas/' + s.id + '-' + hashStr(s.art) + '.txt';
-          if (!tree[p]) { try { await ghPut(p, s.art, null, 'Capa ' + s.id); up++; } catch (e) { if (e.status !== 422) throw e; } }
+          if (!tree[p]) ups.push({ id: s.id, path: p, content: s.art });
         }
       }
-      const needPut = !catSha || stat.remote > 0 || up > 0;
+      if (ups.length) { syncStep('up', ups.length); await putCovers(ups); }
+      const needPut = !catSha || stat.remote > 0 || ups.length > 0;
+      const text = serialize(0), sig = localSig(text);   // retrato do que vai para o GitHub (edições feitas depois disto sincronizam na próxima)
+      let newCat = catSha;
       if (needPut) {
-        try { await ghPut('catalogo.json', serialize(), catSha, 'KaraTube · ' + devName()); }
+        syncStep('send');
+        try { const r = await ghPut('catalogo.json', text.replace('"at":0,', '"at":' + now() + ','), catSha, 'KaraTube · ' + devName()); newCat = r && r.content && r.content.sha; }
         catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) { SYNC.applying = false; continue; } throw e; }
       }
+      D.sync.state = ref && newCat && devSha && !failed.length ? { repo: g.repo, etag: ref.etag, cat: newCat, dev: devSha, sig } : null;
       markKnown(); g.last = now(); g.err = ''; summary = stat.local ? 'Atualizado com ' + stat.local + (stat.local === 1 ? ' mudança' : ' mudanças') + ' do GitHub.' : 'Tudo em dia.';
+      SYNC.result = 'Concluído em ' + took() + (stat.local ? ' · ' + stat.local + (stat.local === 1 ? ' mudança recebida' : ' mudanças recebidas') : '') + (needPut ? ' · mudanças enviadas' : '') + (ups.length ? ' · ' + ups.length + (ups.length === 1 ? ' capa enviada' : ' capas enviadas') : '');
+      if (failed.length) SYNC.note = failed.length + (failed.length === 1 ? ' capa não baixou' : ' capas não baixaram') + '. Tento de novo na próxima sincronização.';
       D.queue = D.queue.filter(q => D.versions.some(v => v.code === q.code));
       reindex(); save('songs', 'versions', 'lists', 'history', 'queue', 'sync', 'settings');
       if (stat.local) { ui.songSel = ui.songSel && X.song[ui.songSel] ? ui.songSel : null; }
@@ -1645,13 +1768,27 @@ async function ghSyncNow(manual) {
     }
     ui.syncMsg = summary; if (manual) toast(summary);
   } catch (e) {
-    if (e.cancel) { ui.syncMsg = 'Sincronização cancelada.'; }
-    else { g.err = ghErrMsg(e); ui.syncMsg = g.err; if (manual) toast(g.err, { ms: 5000 }); }
-    save('settings');
-  } finally { SYNC.busy = false; SYNC.applying = false; render(); }
+    if (e.cancel) { ui.syncMsg = 'Sincronização cancelada.'; SYNC.note = ui.syncMsg; }
+    else {
+      const step = SYNC_STEPS.find(x => x[0] === SYNC.prog.step);
+      g.err = ghErrMsg(e); g.errStep = step ? step[1] : ''; g.errDetail = new Date().toLocaleString('pt-BR') + ' · v' + APP_VERSION + ' · ' + g.errStep + ' · ' + (e.detail || (e.name + ': ' + e.message));
+      D.sync.state = null; ui.syncMsg = g.err; if (manual) toast(g.err, { ms: 5000 });
+    }
+    save('settings', 'sync');
+  } finally { clearInterval(SYNC.tick); SYNC.busy = false; SYNC.prog = null; SYNC.applying = false; render(); }
 }
-function syncSoon(ms) { if (!ghOn()) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(() => ghSyncNow(false), ms || 10000); }
-function syncHook(keys) { if (SYNC.applying || !ghOn()) return; if (keys.some(k => ['songs', 'versions', 'lists', 'history'].includes(k))) syncSoon(10000); }
+// lazy = mudança que pode esperar (música cantada): várias vão num envio só
+function syncSoon(ms, lazy) {
+  if (!ghOn()) return; ms = ms || 10000;
+  if (lazy && SYNC.due && SYNC.due <= now() + ms) return;
+  clearTimeout(SYNC.timer); SYNC.due = now() + ms; SYNC.timer = setTimeout(() => { SYNC.due = 0; ghSyncNow(false); }, ms);
+}
+function syncHook(keys) {
+  if (SYNC.applying || !ghOn()) return;
+  if (!keys.some(k => ['songs', 'versions', 'lists', 'history'].includes(k))) return;
+  // cantada: grava histórico mas não mexe em listas (exclusões e importações mexem)
+  if (keys.includes('history') && !keys.includes('lists')) syncSoon(SYNC.LAZY, true); else syncSoon(10000);
+}
 window.addEventListener('online', () => syncSoon(2000));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ghOn() && now() - SYNC.lastTry > 120000) syncSoon(1500); });
 
@@ -2368,14 +2505,15 @@ function settingsCards() {
       ${ui.tvLog ? `<pre id="tvlog" style="margin-top:8px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.4 'JetBrains Mono',monospace;background:var(--surface2,rgba(127,127,127,.12));padding:8px;border-radius:8px">${esc(ui.tvLog)}</pre><div class="fx g8" style="margin-top:6px">${btn('Copiar resultado', 'tvLogCopy', { cls: 'fx1' })}</div>` : ''}` : `<p style="margin-top:10px">Na TV, abra o YouTube › Configurações › Vincular com código da TV e digite o código de 12 dígitos aqui.</p>
       <div class="fx g8" style="margin-top:6px"><div class="field fx1"><input id="tvcode" placeholder="000 000 000 000" inputmode="numeric" style="font-family:'JetBrains Mono',monospace;font-size:16px"></div>${btn('Parear', 'tvPair', { style: 'height:48px' })}</div>`}</div>`,
     sala: SALA.card(),
-    sync: `<div class="card"><div class="fx ac g8"><h3 class="fx1">Sincronizar com o GitHub</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${ghOn() ? (D.settings.gh.err ? 'broken' : 'ok') : 'unverified'}"></span>${ghOn() ? (D.settings.gh.err ? 'Com erro' : 'Ligada') : 'Desligada'}</span></div>
+    sync: `<div class="card" id="synccard"><div class="fx ac g8"><h3 class="fx1">Sincronizar com o GitHub</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${ghOn() ? (D.settings.gh.err ? 'broken' : 'ok') : 'unverified'}"></span>${ghOn() ? (D.settings.gh.err ? 'Com erro' : 'Ligada') : 'Desligada'}</span></div>
       <p>Mantém o catálogo igual no celular e no tablet, e guarda uma cópia no seu repositório privado do GitHub. A fila e os ajustes não são sincronizados.</p>
+      <div id="syncbox">${syncBox()}</div>
       <p style="margin-top:10px;font-weight:700">Repositório de dados</p><div class="field" style="margin-top:4px"><input id="ghrepo" value="${esc((D.settings.gh || {}).repo || '')}" placeholder="usuario/repositorio" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <p style="margin-top:10px;font-weight:700">Token de acesso</p><div class="field" style="margin-top:4px"><input id="ghtoken" type="password" value="" placeholder="${ghOn() ? 'guardado neste aparelho (cole outro para trocar)' : 'github_pat_…'}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="fx g8" style="margin-top:10px;flex-wrap:wrap">${btn(ghOn() ? 'Salvar e sincronizar' : 'Conectar e sincronizar', 'ghSave', { cls: 'primary fx1', style: 'flex:1 1 auto;padding:0 12px' })}${ghOn() ? btn('Sincronizar agora', 'ghSync', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' }) : ''}</div>
       ${ghOn() ? `<div style="margin-top:8px">${btn('Desconectar', 'ghOff', { cls: 'text sm' })}</div>` : ''}
       ${syncReady() ? '' : `<p style="font-size:12px;margin-top:8px;color:var(--danger)">Cadastro de músicas bloqueado até a primeira sincronização com o GitHub.</p>`}
-      <p style="font-size:12px;margin-top:8px">${esc(ui.syncMsg || '')}${D.settings.gh && D.settings.gh.last ? ' Última sincronização: ' + fmtDay(D.settings.gh.last) + ' ' + new Date(D.settings.gh.last).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '.' : ''}</p></div>`,
+      ${D.settings.gh && D.settings.gh.last ? `<p style="font-size:12px;margin-top:8px">Última sincronização: ${fmtDay(D.settings.gh.last)} ${new Date(D.settings.gh.last).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.</p>` : ''}</div>`,
     ver: `<div class="card"><h3>Versão do app</h3><p class="mono" style="font-size:13px;font-weight:600;margin-top:4px">v${APP_VERSION} · ${fmtBuild(APP_BUILD * 1000)}</p>
       <p style="margin-top:6px">${ui.upd ? (ui.upd.newer ? 'Há uma versão mais nova: v' + esc(ui.upd.v) + '.' : 'Você está na versão mais nova.') : 'Toque para ver se há versão mais nova.'}</p>
       <div class="fx g8" style="margin-top:10px">${btn('Verificar atualização', 'chkUpd', { cls: 'fx1' })}${ui.upd && ui.upd.newer ? btn('Atualizar agora', 'doUpd', { cls: 'primary fx1' }) : ''}</div></div>`,
@@ -2388,8 +2526,10 @@ function settingsCards() {
 function viewSettings() {
   const cards = settingsCards();
   const hd = `<div class="hdr"><h1>Ajustes</h1></div>`;
-  if (ui.wide) return `${hd}<div class="scroll pad" data-sk="aju" style="padding-bottom:20px"><div class="cols2"><div>${cards.banner}${cards.apar}${cards.device}${cards.order}${cards.idiomas}${cards.qicon}${cards.store}</div><div>${cards.backup}${cards.shareCat}${cards.sync}${cards.fontes}${cards.tv}${cards.sala}${cards.ver}</div></div></div>`;
-  return `${hd}<div class="scroll pad" data-sk="aju">${cards.banner}${cards.apar}${cards.backup}${cards.shareCat}${cards.sync}${cards.device}${cards.order}${cards.idiomas}${cards.qicon}${cards.fontes}${cards.tv}${cards.sala}${cards.store}${cards.ver}</div>`;
+  const a = [cards.apar, cards.sala, cards.backup, cards.shareCat, cards.idiomas, cards.fontes];
+  const b = [cards.sync, cards.device, cards.tv, cards.qicon, cards.order, cards.store, cards.ver];
+  if (ui.wide) return `${hd}<div class="scroll pad" data-sk="aju" style="padding-bottom:20px"><div class="cols2"><div>${cards.banner}${a.join('')}</div><div>${b.join('')}</div></div></div>`;
+  return `${hd}<div class="scroll pad" data-sk="aju">${cards.banner}${a.concat(b).join('')}</div>`;
 }
 
 /* ---------- primeira abertura ---------- */
@@ -3012,7 +3152,13 @@ const ACT = {
     save('settings'); render(); ghSyncNow(true);
   },
   ghSync() { ghSyncNow(true); },
-  syncBtn() { if (ghOn()) ghSyncNow(true); else { ui.tab = 'aju'; ui.sheets = []; render(); } },
+  syncBtn() {
+    if (!ghOn()) { ui.tab = 'aju'; ui.sheets = []; render(); return; }
+    ghSyncNow(true);
+    // nos Ajustes, leva a tela até o cartão para o progresso ficar à vista
+    if (ui.tab === 'aju' && !ui.sheets.length) { const c = $('#synccard'), s = $('[data-sk=aju]'); if (c && s) s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; }
+  },
+  async ghCopyErr() { const g = ghCfg(); if (!g) return; const t = g.err + '\n' + (g.errDetail || ''); try { await navigator.clipboard.writeText(t); toast('Detalhes copiados.'); } catch (e) { toast(g.errDetail || g.err, { ms: 10000 }); } },
   ghOff() { D.settings.gh = null; save('settings'); ui.syncMsg = ''; render(); toast('Sincronização desligada. Seus dados continuam aqui.'); },
   chkUpd() { checkUpdate(false); },
   doUpd() { applyUpdate(); },
