@@ -1,117 +1,189 @@
-# Modo Festa (fila compartilhada) — como ligar e usar
+# Manual do Modo Festa (fila compartilhada)
 
-O Modo Festa junta todos os aparelhos numa **fila só**. Quem cria a festa é o **dono**; seus outros aparelhos entram como **moderadores**; os amigos entram como **convidados**, só com o link (ou o QR code), e pedem músicas pelo próprio celular.
+Uma fila só para todos os aparelhos, com os amigos pedindo músicas pelo celular deles.
 
-Ele usa um Worker **separado** do proxy da TV (o `worker.js` continua como está). O Worker guarda a fila de cada festa num Durable Object e avisa todos os aparelhos na hora, por WebSocket. É grátis na Cloudflare.
+| Papel | Quem é | Como entra |
+|---|---|---|
+| **Dono** | Quem cria a festa | Cria a sala no app |
+| **Moderador** | Aparelhos que acessam o **seu** repositório de dados | Digita o código da sala |
+| **Convidado** | Os amigos | Link ou QR code, sem instalar nada e sem conta |
+
+**Só o dono precisa instalar alguma coisa**, uma vez só. Se você é convidado, pare aqui: é só abrir o link.
+
+**Tempo:** uns 15 minutos. **Custo:** nada.
+
+**Antes de começar, tenha:**
+
+- [ ] o app [instalado](MANUAL-INSTALACAO.md), com a sincronização ligada;
+- [ ] a conta no GitHub;
+- [ ] uma conta grátis na [Cloudflare](https://dash.cloudflare.com), com o e-mail confirmado (a mesma da TV serve).
+
+> O Worker da festa é **separado** do proxy da TV. São dois endereços diferentes.
 
 ## 1. Instalar o Worker (uma vez só)
-A conta grátis é a mesma da TV, se você já tiver uma (<https://dash.cloudflare.com>). O Worker da festa usa um **Durable Object**, que é criado a partir do arquivo `wrangler-sala.toml`. Por isso **não serve** criar um "Hello World" e colar o código: use um dos dois caminhos abaixo.
 
-### Caminho A — pelo site, ligando ao GitHub (sem instalar nada)
-1. Tenha a sua cópia do KaraTube no GitHub: em <https://github.com/thyagoa/karatube>, clique em **Fork** › **Create fork**.
-2. No painel da Cloudflare, abra **Workers & Pages** e clique em **Create application**.
-3. Escolha **GitHub**, autorize o acesso se for pedido e selecione o seu repositório `karatube`.
-4. Configure o projeto:
-   - **Nome:** `karatube-sala`. Tem de ser igual ao `name` do `wrangler-sala.toml`, senão a publicação falha.
-   - **Build command:** deixe vazio.
-   - **Deploy command:** troque o padrão (`npx wrangler deploy`) por `npx wrangler deploy -c wrangler-sala.toml`. **Sem o `-c wrangler-sala.toml` não funciona.**
-5. Clique em **Save and Deploy** e espere terminar. Se falhar, abra o Worker › **Deployments** › **View build history** para ver o erro.
+O Worker é o "ponto de encontro" da festa. Há dois caminhos; **use o A**, que não instala nada no computador.
 
-Com esse caminho, o GitHub fica ligado ao Worker: cada mudança que chega à branch **main** do seu repositório é publicada sozinha.
+⚠️ **Não crie um "Hello World" para colar o código**: o Worker da festa precisa do arquivo de configuração `wrangler-sala.toml`, e só os caminhos abaixo o usam.
 
-### Caminho B — pelo computador, com o Wrangler
-Precisa do [Node.js](https://nodejs.org). Numa pasta com os arquivos `worker-sala.js` e `wrangler-sala.toml`:
+### Caminho A: pelo site, ligado ao GitHub (recomendado)
+
+**A1. Faça o fork** (pule se já tem): em <https://github.com/thyagoa/karatube>, **Fork** › **Create fork**.
+
+**A2. Crie o Worker a partir do fork:**
+
+1. Na Cloudflare, **Workers & Pages** › **Create application**.
+2. Escolha **GitHub**. Autorize o acesso quando pedir.
+3. Selecione o **seu** repositório `karatube` (não o `karatube-dados`).
+
+**A3. Configure o projeto. Confira os três campos antes de publicar:**
+
+| Campo | O que colocar |
+|---|---|
+| Nome do projeto | `karatube-sala` (exatamente assim) |
+| **Build command** | vazio |
+| **Deploy command** | `npx wrangler deploy -c wrangler-sala.toml` |
+
+O campo *Deploy command* vem preenchido com `npx wrangler deploy`. **Acrescente o ` -c wrangler-sala.toml` no final.** É o erro mais comum.
+
+**A4.** Clique em **Save and Deploy** (ou **Deploy**) e espere terminar.
+
+Com esse caminho, tudo o que chega à branch **main** do seu fork é publicado sozinho.
+
+### Caminho B: pelo computador, com o Wrangler
+
+Para quem já usa [Node.js](https://nodejs.org). Numa pasta com `worker-sala.js` e `wrangler-sala.toml`:
+
 ```
 npx wrangler login
+```
+
+```
 npx wrangler deploy -c wrangler-sala.toml
 ```
 
 ### Conferir
-O endereço do Worker é algo como `https://karatube-sala.seunome.workers.dev` (no caminho B, o próprio comando o mostra). Abra no navegador: deve aparecer `karatube-sala ok`. É esse endereço que vai no app.
 
-> Os nomes dos menus foram conferidos na documentação da Cloudflare em novembro de 2026. A Cloudflare muda o painel de tempos em tempos: se um botão não aparecer com o mesmo nome, procure o equivalente ou veja o [guia oficial](https://developers.cloudflare.com/workers/get-started/dashboard/).
+O endereço é algo como `https://karatube-sala.seunome.workers.dev`. Ele aparece na página do Worker (no caminho B, o comando mostra).
 
-## 2. Atualizar o Worker quando o app pedir
-Algumas versões do app mudam o `worker-sala.js`. Quando isso acontece, o app novo continua abrindo, mas os recursos novos da festa só funcionam com o Worker atualizado. O que fazer depende de como você instalou:
+✅ **Deu certo se**, ao abrir o endereço no navegador, aparecer `karatube-sala ok`.
 
-**Instalou pelo GitHub (caminho A):** no seu fork, clique em **Sync fork** › **Update branch**. A Cloudflare publica sozinha. Confira no Worker, em **Deployments**, se apareceu uma publicação nova. Não cole código pelo painel: a próxima publicação vinda do GitHub substitui o que foi colado.
+❌ Apareceu outra coisa? Veja [problemas para instalar o Worker](PROBLEMAS.md#instalação-do-worker-da-festa).
 
-**Instalou pelo computador (caminho B):** pegue o `worker-sala.js` atual e rode de novo `npx wrangler deploy -c wrangler-sala.toml`. Sem o computador à mão, dá para colar pelo site:
-1. Abra o [`worker-sala.js` atual](https://raw.githubusercontent.com/thyagoa/karatube/main/worker-sala.js) e copie tudo.
-2. Cloudflare › **Workers & Pages** › **karatube-sala** › **Edit code**.
-3. Apague o código que está lá, cole o novo e clique em **Deploy**. Não mexa em mais nada.
+## 2. Criar a festa
+
+No aparelho que vai ser o **dono** (de preferência o que está pareado com a TV):
+
+1. **Ajustes › Modo Festa**.
+2. Cole o endereço do Worker, com `https://`.
+3. **Opcional:** preencha **Nome na sala** (é o que os convidados veem em "Festa de…").
+4. Toque em **Criar sala (sou o dono)**.
+
+✅ **Deu certo se** aparecer o código da sala e o cartão disser **Dono · conectado**.
+
+5. Confira se o cartão mostra **catálogo na sala: N versões** com um número maior que zero (pode levar alguns segundos). É o catálogo indo para a sala.
+
+O endereço do Worker fica protegido depois de preenchido. Para mudar, saia da sala e use **Trocar endereço**.
+
+## 3. Convidar
+
+Use **Copiar link**, **Compartilhar** ou **QR code**. O convidado abre, digita o nome e entra.
+
+Mande o **link** (ou o QR code): ele já leva o endereço do Worker. Só o código não basta para quem nunca configurou nada.
+
+## 4. Opções do dono
+
+- **Convidados podem pesquisar:** mostra a busca (título, cantor ou código).
+- **Convidados podem navegar:** mostra a lista do catálogo, com filtros. Começa **desligado**.
+- Com as duas desligadas, o convidado só pede digitando o código (ex.: `000123-01`).
+- **Pedidos por pessoa:** 1 a 5, ou sem limite.
+- **Trocar código:** todos saem e entram de novo com o código novo (a fila continua).
+- **Encerrar sala:** todos saem e o código deixa de valer.
+- **Tema:** o convidado usa o tema que você escolheu em Aparência; em "Sistema", cada um segue o seu.
+
+## 5. Moderadores
+
+São aparelhos que acessam o mesmo repositório de dados que o dono (cada um pode ter o seu token).
+
+1. No aparelho, ligue a sincronização com o **mesmo** repositório de dados.
+2. **Ajustes › Modo Festa** › cole o endereço do Worker.
+3. Em *Entrar numa sala*, digite o código › **Entrar**.
+
+✅ **Deu certo se** o cartão disser **Moderador**.
+
+Moderadores fazem tudo na fila, marcam **Cantei** e abrem no YouTube. Para mandar à TV, o aparelho do **dono** precisa estar aberto e conectado. Ao sair, o moderador volta à fila que tinha; o dono fica com uma cópia da fila daquele momento.
+
+## 6. O que o convidado vê
+
+- **Topo:** "Festa de *nome*", quantas pessoas há e três botões: **pedir cadastro de um vídeo**, **sincronização** e **mini QR**.
+- **Lista:** toque numa música para ver origem, tags, **Ver letra** (quando houver) e as versões, com **Pedir**.
+- **Filtros:** idioma, década, origem, voz, tipo de vídeo, tags e ordem.
+- **Barra de baixo:** o que está tocando e a fila; ele pode tirar os próprios pedidos.
+- **Catálogo novo:** o ícone de sincronização fica rosa; **Atualizar** baixa de novo.
+- **Sem conexão:** barra laranja; o que já foi baixado continua na tela.
+
+## 7. Pedidos de cadastro de vídeo
+
+- O convidado cola o link de um vídeo que não está no catálogo (com recado opcional) e acompanha em **Meus pedidos**.
+- Dono e moderadores veem o cartão **Pedidos de cadastro** no topo de **Cadastrar**.
+  - **Cadastrar** preenche o campo da URL. Depois de salvo, o pedido aparece como cadastrado; **Dispensar** apaga para todos.
+  - **Recusar** abre o motivo (opcional, até 120 caracteres); quem pediu vê a recusa.
+- Pedidos iguais de pessoas diferentes viram um só. Limite: 5 aguardando por pessoa, 200 no total. Somem com a festa.
+
+## 8. Avanço automático na festa
+
+- Só o **dono** liga ([como funciona](LEIA-ME-TV.md#avanço-automático)).
+- Enquanto age, **Cantei** e **Não cantei** ficam travados no dono e nos moderadores. Tirar da fila e subir músicas continuam liberados.
+- Quem marca Cantei é o aparelho do dono; o histórico e a nota ficam nele.
+- Se a fila mudar no meio da música, no fim do vídeo o app não marca nada e manda a música que está na vez.
+- Se o dono estiver sem conexão com a sala no fim do vídeo, o app espera até 2 minutos.
+
+## 9. Atualizar o Worker
+
+Quando o app avisar **"Worker da sala desatualizado"**:
+
+**Instalou pelo caminho A:**
+
+1. No seu fork, **Sync fork** › **Update branch**.
+2. Na Cloudflare, no Worker, confira em **Deployments** se apareceu uma publicação nova.
+3. Saia da sala e entre de novo.
+
+Não cole código pelo painel neste caso: a próxima publicação vinda do GitHub substitui o que foi colado.
+
+**Instalou pelo caminho B:** pegue os arquivos atuais e rode de novo `npx wrangler deploy -c wrangler-sala.toml`. Sem o computador, dá para colar pelo site: copie o [`worker-sala.js` atual](https://raw.githubusercontent.com/thyagoa/karatube/main/worker-sala.js), depois **Workers & Pages** › **karatube-sala** › **Edit code**, substitua tudo e **Deploy**.
+
+Durante a publicação as conexões caem por alguns segundos; os aparelhos reconectam e a fila é mantida. Mesmo assim, evite atualizar no meio da festa.
 
 | Versão do app | O que depende do Worker novo |
 |---|---|
-| 1.30 | O Worker passa a informar a versão; com um Worker anterior, o app mostra "Worker desatualizado" |
-| 1.29 | Moderadores com Cantei / Não cantei travados enquanto o Avanço automático do dono está agindo |
-| 1.26 | Recusar um pedido de cadastro, com motivo |
-| 1.24 | Pedidos de cadastro de vídeo; na lista do convidado, o canal, o status do link e o trecho da letra |
-| 1.21 | Convidado navegar no catálogo, filtros, limite de pedidos configurável, nome do dono, tema herdado e aviso de catálogo novo |
+| 1.30 | O Worker informa a versão; com um anterior, o app mostra "Worker desatualizado" |
+| 1.29 | Travar Cantei / Não cantei dos moderadores no Avanço automático |
+| 1.26 | Recusar pedido de cadastro |
+| 1.24 | Pedidos de cadastro; canal, status do link e trecho da letra para o convidado |
+| 1.21 | Navegar no catálogo, filtros, limite de pedidos, nome do dono, tema e aviso de catálogo novo |
 
-Durante o Deploy as conexões podem cair por alguns segundos; os aparelhos reconectam sozinhos e a fila da festa é mantida.
+## 10. Antes da festa (lista de conferência)
 
-## 3. Criar a festa
-1. No aparelho que vai ser o **dono** (o que está pareado com a TV): **Ajustes › Modo Festa** › cole o endereço do Worker › **Criar sala**. Aparece o código (10 letras e números).
-2. Convide com **Copiar link**, **Compartilhar** (abre a lista de apps do Android) ou **QR code** (o amigo aponta a câmera e cai direto na tela de entrada).
-3. O nome que aparece para os convidados ("Festa de ...") é o seu **Nome na sala** (ou o apelido do aparelho).
+- [ ] App atualizado no aparelho do dono (**Ajustes › Versão do app**)
+- [ ] Se tem fork: **Sync fork** feito
+- [ ] Sala criada, cartão **Dono · conectado**, sem aviso de Worker desatualizado
+- [ ] **Convidados podem navegar** ligado, se quiser que vejam a lista
+- [ ] TV pareada e um vídeo de teste enviado
+- [ ] Um segundo aparelho entrou pelo link e viu o catálogo
+- [ ] Aparelho do dono na tomada
 
-### Opções do dono (Ajustes › Modo Festa)
-- **Convidados podem pesquisar:** mostra a caixa de busca (título, cantor ou código).
-- **Convidados podem navegar:** mostra a lista do catálogo, com filtros e ordem. Se as duas opções ficarem desligadas, o convidado só pede digitando o código da música (ex.: `000123-01`).
-- **Pedidos por pessoa:** de 1 a 5, ou sem limite.
-- **Trocar código:** todos saem e entram de novo com o código novo (a fila é mantida).
-- **Encerrar sala:** todos saem e o código deixa de valer.
-- **Tema:** o convidado usa o tema (claro ou escuro) que você escolheu em Ajustes › Aparência. Em "Sistema", cada convidado segue o tema do próprio aparelho.
+## 11. Segurança e limites
 
-## 4. Moderadores
-São aparelhos que acessam o seu repositório de dados do GitHub (cada um pode ter o seu token). Em Ajustes › Modo Festa, cole o endereço do Worker e digite o código da festa. Eles viram moderadores sozinhos: podem tudo na fila, marcar Cantei e abrir no YouTube. Para enviar à TV, o aparelho do **dono** precisa estar aberto e conectado: é ele que fala com a TV.
+- O código da sala é o segredo: quem o tem entra, no mínimo, como convidado.
+- O comando de dono fica só no aparelho dele. Se limpar os dados, perde o comando; a sala some depois de 3 dias sem uso.
+- O moderador é reconhecido por um segredo no seu repositório privado de dados (`sala.json`). O token do GitHub não sai do aparelho.
+- O Worker guarda um resumo do catálogo (código, título, cantor, idioma, ano, origem, dados da versão, canal, status do link, tags, vezes cantada, identificador do vídeo e trecho da letra). **Não vão** estrelas, favoritas, listas, histórico nem anotações. Capa só vai se for um link.
+- O convidado recebe a lista em partes (150 por vez; 40 na busca).
+- Códigos errados seguidos fazem esperar 30 segundos; as buscas têm limite por minuto.
+- O app mantém a tela ligada durante a festa, porque o Android derruba a conexão com a tela apagada.
 
-Ao sair da festa, o moderador volta à fila que tinha antes de entrar. O dono, ao sair ou encerrar, fica com uma cópia da fila daquele momento.
+## Não funcionou?
 
-### Avanço automático na festa (v1.29.0)
-- Só o **dono** liga a opção (caixa no topo da Fila). Com ela agindo, **Cantei** e **Não cantei** ficam travados no dono e nos moderadores. Tirar da fila e subir as próximas continuam liberados.
-- Quem marca Cantei é o aparelho do dono, e a nota e o histórico ficam nele. Por isso o moderador não vê as estrelas enquanto está travado.
-- Se a fila mudar no meio da música, ao acabar o vídeo o app não marca nada e manda para a TV a música que está na vez.
-- Se o dono estiver sem conexão com a sala quando o vídeo acabar, o app espera até 2 minutos e continua quando a conexão voltar.
-- Se o dono sair da sala (ou desligar a opção), os moderadores destravam.
+Veja [problemas do Modo Festa](PROBLEMAS.md#modo-festa).
 
-## 5. O que o convidado vê
-- **Topo:** "Festa de" e o nome do dono, quantas pessoas estão conectadas e três botões: **pedir cadastro de um vídeo**, **sincronização** e o **mini QR** (toque para mostrar o QR da festa para outras pessoas; a janela também mostra a versão do app).
-- **Lista de músicas:** cada música mostra título, cantor, idioma, ano, o código de 6 dígitos e quantas versões tem. Ao tocar, a sanfona abre com a origem, as tags, o botão **Ver letra** (quando há letra cadastrada) e as **versões**, cada uma com a miniatura do vídeo, a bolinha de status do link, o código, o canal, as outras informações e o botão **Pedir**. Música com uma só versão tem o Pedir direto na linha.
-- **Filtros:** idioma, década, origem, voz, tipo de vídeo e tags, mais a ordem (título, cantor ou mais cantadas). Os filtros pessoais (favoritas, nunca cantadas, nota, status do link) não aparecem.
-- **Barra de baixo:** o que está tocando agora e a fila; o convidado pode tirar os próprios pedidos.
-- **Catálogo novo:** se o dono cadastrar músicas durante a festa, o ícone de sincronização fica rosa e aparece "Há músicas novas no catálogo". Um toque em **Atualizar** baixa de novo.
-- **Sem puxar para recarregar e sem zoom de pinça**, para a tela não sair do lugar sem querer.
-- **Sem conexão:** uma barra laranja avisa; o que já foi baixado continua na tela, e o Pedir volta quando a conexão voltar. Se a festa acabar, aparece "A festa acabou".
-
-## 6. Como funciona e limites
-- O código da festa é o segredo. Sem ele ninguém entra. Quem tem o código é, no mínimo, convidado; trocar o código tira todos.
-- O dono tem uma chave guardada só no aparelho dele. Se ele limpar os dados do aparelho, perde o comando da festa; a sala some sozinha depois de 3 dias sem uso.
-- O moderador é reconhecido por um segredo guardado no seu repositório privado de dados (arquivo `sala.json`, criado pelo dono ao criar a sala). Quem consegue ler o repositório consegue o segredo. O token do GitHub não sai do aparelho. Se o repositório de dados não estiver ligado no dono, a festa não tem moderadores.
-- O Worker guarda um **índice resumido** do catálogo: código, título, cantor, idioma, ano, origem, tipo de vídeo, tom, voz, observação da versão, canal, status do link, etiquetas, quantas vezes foi cantada, o identificador do vídeo (para a miniatura) e, quando cadastrado, o **trecho da letra** com o romaji. **Não vão** as notas em estrelas, favoritas, listas, histórico nem a anotação da música. A capa só vai se for um link (capas guardadas dentro do app não vão).
-- O convidado nunca baixa o índice inteiro: recebe 150 músicas por vez na navegação (40 por vez na busca) e guarda o que já viu só enquanto estiver na festa.
-- Códigos errados seguidos fazem o convidado esperar 30 segundos; as buscas têm limite por minuto.
-- **Tela ligada:** o Android derruba a conexão quando a tela apaga, então durante a festa o app pede para manter a tela ligada. Se o aparelho for bloqueado à mão, o app reconecta ao voltar. Se a conexão ficar muda por mais de 70 segundos, ele a refaz sozinho.
-- Sem conexão, dono e moderadores não alteram a fila (o app avisa).
-
-## 6b. Pedidos de cadastro de vídeo (v1.24.0, exige atualizar o Worker da sala)
-- Só o **convidado** tem o botão (vídeo com +, ao lado do sync). Ele cola o link de um vídeo do YouTube (e um recado opcional) e acompanha em "Meus pedidos".
-- Quem pede o mesmo vídeo entra no **mesmo pedido** (o dono vê uma linha só, com "2 pedidos" e os nomes). Cada convidado vê o próprio pedido e quantos outros pediram o mesmo.
-- Dono e moderadores veem o cartão **Pedidos de cadastro** no topo de Cadastrar (celular e tablet). **Cadastrar** preenche o campo URL do YouTube; quando o vídeo aparece no catálogo, a linha mostra "já cadastrado" com o código e o botão vira **Dispensar** (apaga para todos).
-- O convidado vê Aguardando cadastro → Cadastrado. Se o catálogo dele está desatualizado aparece **Atualizar**; depois **Procurar** (busca a música) e o X para dispensar só o dele (só depois de cadastrado).
-- **Recusar (v1.26.0):** num pedido aguardando, dono e moderador têm o botão **Recusar**, que abre uma folha com o motivo (opcional, até 120 caracteres). Quem pediu vê "Pedido recusado" com o motivo (ou "Sem motivo informado") e dispensa pelo X; o pedido some da caixa do dono/moderador na hora. Pedir de novo o mesmo vídeo depois de recusado abre um pedido novo. Exige atualizar o Worker.
-- Um vídeo que já está no catálogo da festa não vira pedido (o convidado recebe o código). Limite: 5 pedidos aguardando por pessoa, 200 no total. Os pedidos ficam guardados no Worker e somem com a festa.
-- **Atualização do Worker:** siga a seção 2. Sem o Worker atualizado, o botão aparece mas os pedidos não funcionam.
-
-## 7. Problemas comuns
-- **"Worker da sala desatualizado" (v1.30.0).** O app está mais novo que o Worker. Siga a seção 2 e entre de novo na sala. Ver `karatube-sala ok` no navegador só mostra que o Worker está no ar, não que está atualizado.
-- **A lista do convidado mostra "A sala não respondeu".** Toque em Tentar de novo. Se persistir junto com o aviso de Worker desatualizado, atualize o Worker (seção 2); sem o aviso, confira a internet.
-- **No moderador, Cantei e Não cantei não travam durante o Avanço automático.** Atualize o Worker da sala (seção 2) e o app em todos os aparelhos.
-- **No moderador, os botões estão apagados.** O Avanço automático do dono está agindo. Para marcar à mão, o dono desliga a caixa no topo da Fila.
-- **O pedido de cadastro não envia.** O Worker da sala está desatualizado (seção 2).
-- **"Sala não encontrada. Confira o código."** O código está errado ou a festa foi encerrada.
-- **"A festa acabou."** O dono encerrou a festa (ou ela ficou 3 dias sem uso).
-- **O convidado não consegue navegar.** O dono precisa ligar "Convidados podem navegar", e o Worker precisa estar atualizado (seção 2).
-- **Não aparece o catálogo na festa.** O dono precisa estar com o app aberto e conectado para enviar o índice; o número de versões aparece em Ajustes › Modo Festa.
-- **Moderador sem TV.** O aparelho do dono precisa estar aberto, pareado com a TV e conectado à festa.
+> Os nomes dos menus podem mudar. Foram conferidos na documentação em dezembro de 2026; a [documentação da Cloudflare](https://developers.cloudflare.com/workers/ci-cd/builds/) é a referência.

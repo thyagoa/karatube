@@ -1,42 +1,95 @@
-# Enviar para a TV — como ligar (uma vez só)
+# Manual: mandar os vídeos para a TV
 
-O YouTube não deixa um site falar direto com a TV pelo navegador. Por isso você cria um "proxy" grátis. É opcional: sem ele, **Abrir no YouTube** continua funcionando.
+Opcional. Sem isso, o botão **Abrir no YouTube** continua funcionando.
+
+**Tempo:** uns 10 minutos, uma vez só. **Custo:** nada.
+
+**Por que precisa disso?** O YouTube não deixa um site falar direto com a TV. Você cria um pequeno intermediário (um **proxy**) gratuito na Cloudflare.
+
+**Antes de começar, tenha:** o app [instalado](MANUAL-INSTALACAO.md) e uma TV com o app do YouTube.
+
+> Este proxy é **diferente** do Worker do [Modo Festa](LEIA-ME-SALA.md). São dois, com endereços diferentes. Não troque um pelo outro.
+
+## Passo 1: criar a conta na Cloudflare
 
 1. Crie uma conta grátis em <https://dash.cloudflare.com>.
-2. No painel, abra a página **Workers & Pages** e clique em **Create application**.
-3. Escolha **Start with Hello World!** e clique em **Get started**.
-4. Dê um nome (ex.: `karatube`) e clique em **Deploy**. Isso publica um exemplo, que você vai trocar no passo seguinte.
-5. Clique em **Edit code**, apague tudo, cole o conteúdo de [`worker.js`](worker.js) e clique em **Deploy** de novo.
-6. Copie o endereço do Worker, que termina em `.workers.dev` (ex.: `https://karatube.seunome.workers.dev`). Para conferir, abra-o no navegador: deve aparecer `not found`. É o esperado, porque o proxy só responde aos pedidos do app.
-7. No KaraTube: **Ajustes › Enviar para a TV** › cole o endereço em *Endereço do proxy*.
-8. Na TV: YouTube › Configurações › **Vincular com código da TV**. Digite os 12 dígitos no KaraTube e toque em **Parear**.
-9. Pronto: o botão de TV da fila, da barra da música e das versões envia o vídeo.
+2. Confirme o e-mail pela mensagem que a Cloudflare enviar.
+3. Se, no primeiro acesso, ela pedir para escolher um **subdomínio** `workers.dev`, escolha um nome. Ele fará parte do endereço do proxy.
 
-> Os nomes dos menus foram conferidos na documentação da Cloudflare em novembro de 2026. A Cloudflare muda o painel de tempos em tempos: se um botão não aparecer com o mesmo nome, procure o equivalente ou veja o [guia oficial](https://developers.cloudflare.com/workers/get-started/dashboard/).
+## Passo 2: publicar o proxy
 
-Em cada aparelho que for falar com a TV, repita os passos 7 e 8, com o mesmo proxy. No Modo Festa, os moderadores não precisam: o pedido passa pelo aparelho do dono.
+1. No painel, abra **Workers & Pages** › **Create application**.
+2. Escolha **Start with Hello World!** (pode aparecer como um modelo na galeria).
+3. Dê um nome, por exemplo `karatube`, e clique em **Deploy**. Isso publica um exemplo, que você vai trocar.
+4. Clique em **Edit code**.
+5. Abra o [código do proxy (`worker.js`)](https://raw.githubusercontent.com/thyagoa/karatube/main/worker.js), selecione tudo e copie.
+6. No editor da Cloudflare, apague tudo, cole e clique em **Deploy**.
+7. Copie o endereço, que termina em `.workers.dev` (ex.: `https://karatube.seunome.workers.dev`).
 
-## Como o envio funciona
-Cada envio começa uma lista nova na TV, só com aquele vídeo. Algumas TVs recolocam o vídeo que estava tocando logo atrás do novo; o app percebe e o retira alguns segundos depois, quando o novo já está tocando.
+✅ **Deu certo se**, ao abrir o endereço no navegador, aparecer `not found`. Parece erro, mas é o esperado: o proxy só responde aos pedidos do app.
+
+## Passo 3: configurar no app
+
+1. No KaraTube: **Ajustes › Enviar para a TV**.
+2. Em *Endereço do proxy*, cole o endereço completo, com `https://`.
+
+Depois de preenchido, o campo fica protegido. Para mudar: **Trocar endereço**.
+
+## Passo 4: parear com a TV
+
+1. Na TV, abra o YouTube › **Configurações** › **Vincular com código da TV**.
+2. No app, digite os 12 dígitos e toque em **Parear**.
+
+✅ **Deu certo se** o cartão mostrar **Pareada** com o nome da TV.
+
+## Passo 5: testar
+
+1. Coloque uma música na fila.
+2. Toque no botão de **TV**.
+
+✅ **Deu certo se** o vídeo começar na TV.
+
+**Outros aparelhos seus:** repita os passos 3 e 4 em cada um, com o mesmo proxy. No Modo Festa, os moderadores não precisam: o envio passa pelo aparelho do dono.
+
+---
+
+## Usando
+
+- O botão de TV existe na fila, na barra da música e em cada versão. Na lista de versões, ele também faz aquela versão virar a música da vez, com **Desfazer**.
+- Cada envio começa uma lista nova na TV, só com aquele vídeo. Algumas TVs recolocam o vídeo anterior logo atrás; o app percebe e o retira alguns segundos depois.
 
 ## Avanço automático
-No topo da **Fila**, marque **Avanço automático** e envie a música da vez. Quando o vídeo acaba, o app marca **Cantei** e manda a próxima.
 
-- O app precisa ficar aberto, com a tela ligada.
-- Enquanto está agindo, **Cantei** e **Não cantei** ficam travados. Dê as estrelas durante a música; para voltar ao modo manual, desmarque a caixa.
-- Ele deixa de acompanhar se a TV for fechada no meio, se outro vídeo entrar por fora do app ou se nada tocar em 2 minutos.
+O app passa para a próxima música sozinho.
+
+1. No topo da **Fila**, marque **Avanço automático** (aparece com a TV pareada).
+2. Envie a música da vez para a TV.
+
+Quando o vídeo acaba, o app marca **Cantei** e manda a próxima. No fim da fila, avisa e para.
+
+- O app precisa ficar **aberto, com a tela ligada**.
+- Enquanto está agindo, **Cantei** e **Não cantei** ficam travados. Dê as estrelas durante a música. Para voltar ao modo manual, desmarque a caixa.
+- Ele só avança se viu o vídeo tocar até perto do fim. Para de acompanhar se a TV for fechada no meio, se outro vídeo entrar por fora do app ou se nada tocar em 2 minutos.
 - A pausa na TV não é acompanhada com precisão.
-- Na festa, veja o [LEIA-ME-SALA.md](LEIA-ME-SALA.md).
+- Testado numa TV Samsung de 2023. Outros modelos podem se comportar de outro jeito.
 
 ## Atualizar o proxy
-O diagnóstico e o avanço automático precisam do `worker.js` publicado a partir da versão 1.27.0 do app, que também aceita GET e repassa os eventos da TV ao vivo. Se o seu proxy é anterior: **Workers & Pages** › seu proxy › **Edit code** › apague, cole o `worker.js` atual e **Deploy**. O envio de vídeos continua funcionando com o proxy antigo.
+
+O diagnóstico e o avanço automático precisam do `worker.js` publicado a partir da versão 1.27.0 do app. Se o seu é anterior: **Workers & Pages** › o seu proxy › **Edit code** › apague, cole o [`worker.js` atual](https://raw.githubusercontent.com/thyagoa/karatube/main/worker.js) e **Deploy**.
+
+**Sync fork não atualiza este proxy:** ele foi colado à mão.
 
 ## Diagnóstico da TV
-Em **Ajustes › Enviar para a TV**:
-- **Só escutar:** mostra por 20 segundos o que a TV informa.
-- **Escutar e enviar o 1º da fila:** faz o mesmo e envia um vídeo no meio.
-- **Escutar até o fim do vídeo (máx. 10 min):** acompanha o vídeo que está tocando. A TV testada avisa o fim de um jeito diferente do que essa opção procura, então ela pode não anunciar o fim; isso não afeta o avanço automático.
-- **Copiar resultado:** copia o texto para você mandar a quem for ajudar.
 
-## Se parar de funcionar
-O recurso não é oficial: se o YouTube mudar algo, pode parar um dia. Confira se a TV está ligada com o YouTube aberto; se preciso, toque em **Desparear** e pareie de novo com um código novo.
+Com a TV pareada, em **Ajustes › Enviar para a TV › Mostrar diagnóstico**:
+
+- **Só escutar:** mostra por 20 segundos o que a TV informa.
+- **Escutar e enviar o 1º da fila:** o mesmo, enviando um vídeo no meio.
+- **Escutar até o fim do vídeo (máx. 10 min):** acompanha o vídeo tocando. A TV testada avisa o fim de um jeito diferente, então essa opção pode não anunciar o fim; isso não afeta o avanço automático.
+- **Copiar resultado:** copia o texto para mandar a quem for ajudar.
+
+## Não funcionou?
+
+Veja [problemas com a TV](PROBLEMAS.md#tv). O recurso não é oficial: se o YouTube mudar algo, pode parar um dia.
+
+> Os nomes dos menus podem mudar. Foram conferidos na documentação em dezembro de 2026; o [guia oficial da Cloudflare](https://developers.cloudflare.com/workers/get-started/dashboard/) é a referência.
