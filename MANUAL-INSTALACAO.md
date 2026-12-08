@@ -118,7 +118,7 @@ O token é mostrado **uma única vez**. Deixe um lugar pronto para colar (um blo
 
 1. Gere **outro token** (passo 3), com outro nome, por exemplo `KaraTube tablet`. Assim, se perder um aparelho, você cancela só o dele.
 2. Faça o passo 4 no novo aparelho, com o **mesmo** repositório de dados.
-3. Se o app perguntar se deve **juntar os dois catálogos**, toque em OK.
+3. Se o aparelho **já tinha músicas**, abre a janela **Dois catálogos**: toque em **Juntar os dois** ([o que cada escolha faz](MANUAL-AJUSTES.md#trocar-de-repositório)).
 
 ✅ **Deu certo se** o catálogo aparecer igual nos dois aparelhos.
 

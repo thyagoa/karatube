@@ -79,6 +79,18 @@ Cópia completa: músicas, versões, listas, histórico, notas e quantas vezes c
 
 Guarde o arquivo **fora** do aparelho. Um backup que só está no celular se perde junto com ele.
 
+### Quando o mesmo código é de outra música
+
+Se no arquivo o código `000001` é de uma música e no aparelho é de outra, o app avisa:
+
+| Escolha | O que acontece |
+|---|---|
+| **Manter as duas** (já vem marcada) | A do arquivo entra com um código novo, e as listas e o histórico dela acompanham |
+| **Aqui** | Fica a do aparelho; nada da outra entra |
+| **No arquivo** | A do aparelho sai por inteiro (versões, histórico e lugar nas listas) e entra a do arquivo |
+
+Quando é a **mesma** música com edições diferentes, as escolhas são **Aqui** ou **No arquivo**, com a mais recente já marcada.
+
 ## Exportar para outra pessoa
 
 Gera um arquivo só com o catálogo, sem as suas notas, listas, histórico e códigos.
@@ -125,13 +137,34 @@ Desligar fontes que você não usa deixa a busca mais enxuta. A escolha vale só
 
 | Item | O que faz |
 |---|---|
-| **Repositório de dados** | `SEU-USUARIO/karatube-dados` (sem `https://github.com/`) |
+| **Repositório de dados** | `SEU-USUARIO/karatube-dados` (sem `https://github.com/`). Depois de preenchido fica protegido; para mudar, **Trocar repositório** ([como funciona](#trocar-de-repositório)) |
 | **Token de acesso** | A "senha" do repositório. Depois de guardado, o campo fica vazio de propósito; cole outro só para trocar |
 | **Conectar e sincronizar** / **Salvar e sincronizar** | Grava o que você preencheu e sincroniza |
 | **Sincronizar agora** | Sincroniza na hora |
-| **Desconectar** | Desliga a sincronização neste aparelho. As músicas continuam nele, mas o cadastro fica bloqueado até conectar de novo |
+| **Desconectar** | Desliga a sincronização neste aparelho. Pede confirmação. As músicas continuam no aparelho e o token guardado é apagado; o cadastro fica bloqueado até conectar de novo |
 | Área de andamento | O passo atual, a contagem das capas e, no erro, **Tentar de novo** e **Copiar detalhes** |
 | **Última sincronização** | Data e hora da última que deu certo |
+
+**Repositório público:** o app avisa e só segue se você confirmar, porque músicas, listas e histórico ficariam visíveis para qualquer pessoa. Use um repositório **privado**.
+
+**Código repetido:** se dois aparelhos criarem coisas com o mesmo código antes de sincronizar (duas versões novas da mesma música, por exemplo), o que sincronizar por último ganha um código novo. Nada se perde, e o cartão diz o que mudou.
+
+### Trocar de repositório
+
+1. Toque em **Trocar repositório** e confirme.
+2. Escreva o novo repositório e o **token dele**. Deixe o token vazio só se o atual também tiver acesso.
+3. Toque em **Continuar**. O app testa se consegue ler e gravar; se não conseguir, nada muda.
+4. Escolha o que fazer:
+
+| O novo repositório | Escolhas |
+|---|---|
+| Já tem músicas | **Juntar os dois**: música repetida (mesmo vídeo, ou mesmo título e cantor) vira uma só; música diferente com código igual ganha código novo **no que veio deste aparelho**, com listas, histórico e fila acompanhando. Anotações e etiquetas das repetidas são somadas |
+| | **Usar o do novo repositório**: o aparelho fica só com o que está lá |
+| Está vazio | **Enviar o meu catálogo** ou **Começar do zero** |
+
+**Cancelar** mantém tudo como está. Antes de escolher, vale tocar em **Salvar backup antes (Downloads)**. O repositório antigo não é apagado nem alterado pela troca. Saia da sala do Modo Festa antes de trocar.
+
+**Primeira conexão:** se o aparelho e o repositório já têm músicas, as mesmas escolhas aparecem na janela **Dois catálogos**, antes de qualquer coisa ser gravada. Depois de **Cancelar**, toque em **Sincronizar agora** para escolher.
 
 A fila e os ajustes **não** são sincronizados.
 

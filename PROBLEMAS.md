@@ -77,8 +77,14 @@ Confira a internet. Redes de trabalho e alguns bloqueadores impedem o acesso ao 
 ### A primeira sincronização demora muito
 Normal com muitas capas. Deixe o app aberto e a tela ligada e veja a contagem no cartão. Se parar, o cartão mostra o erro e o passo: toque em **Tentar de novo**. Se repetir, **Copiar detalhes** e envie a quem for ajudar.
 
-### O app perguntou se deve juntar os dois catálogos
-O aparelho já tinha músicas e o GitHub também. **OK** junta; **Cancelar** não sincroniza nada.
+### Abriu a janela "Dois catálogos"
+O aparelho já tinha músicas e o repositório também. **Juntar os dois** não perde nenhuma música; **Usar o do repositório** tira as do aparelho; **Cancelar** não sincroniza nada, e o cadastro fica bloqueado até escolher. Para ver a janela de novo, toque em **Sincronizar agora** ([detalhes](MANUAL-AJUSTES.md#trocar-de-repositório)).
+
+### "Código repetido com outro aparelho. Mudou aqui: …"
+Dois aparelhos criaram músicas ou versões com o mesmo código antes de sincronizar. As duas foram mantidas; a deste aparelho ganhou o código mostrado. Se você anotou o código antigo em algum lugar, atualize.
+
+### "O repositório de dados é público."
+No GitHub, abra o repositório de dados › **Settings** › no fim da página, **Change visibility** › **Make private**. Depois toque em **Sincronizar agora**. Se quiser mesmo deixar público, o app pede confirmação nesse toque.
 
 ### Um aparelho não mostra as músicas do outro
 Confira se os dois usam **exatamente o mesmo** repositório e toque em **Sync** nos dois (primeiro no que tem as músicas).

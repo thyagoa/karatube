@@ -285,7 +285,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.32.0",APP_BUILD=1796691580,MGR=true;
+const APP_VERSION="1.32.1",APP_BUILD=1796742322,MGR=true;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -1395,9 +1395,11 @@ function planImport(j, filename) {
     const sameS = strip(fs) === strip(ls);
     const sameV = fv.every(v => { const h = X.ver[v.code]; return h && strip(h) === strip(v); });
     if (sameS && sameV) { plan.iguais++; return; }
+    // mesma música = mesmo título e cantor, ou o mesmo cadastro (título corrigido de um lado)
+    const same = sameWork(fs, ls) || !!(fs.created && fs.created === ls.created);
     plan.difs.push({
-      id: fs.id, file: fs, here: ls, fvers: fv, hvers: hv, same: sameWork(fs, ls),
-      choice: (fs.updated || 0) > (ls.updated || 0) ? 'file' : 'here'
+      id: fs.id, file: fs, here: ls, fvers: fv, hvers: hv, same,
+      choice: !same ? 'both' : (fs.updated || 0) > (ls.updated || 0) ? 'file' : 'here'
     });
   });
   j.lists.forEach(l => { const h = D.lists.find(x => x.id === l.id); if (!h) plan.listsNew++; else if ((l.updated || 0) > (h.updated || 0)) plan.listsUpd++; });
@@ -1416,32 +1418,54 @@ function describeSide(s, vs) {
 }
 function applyImport(plan) {
   let added = 0, changed = 0;
+  const t = now();
+  const vmap = {}, smap = {}; // códigos do arquivo que mudam aqui (null = não entra)
   plan.novas.filter(n => n.checked).forEach(n => {
     D.songs.push(n.song); n.vers.forEach(v => D.versions.push(v)); added++;
   });
+  reindex();
   plan.difs.forEach(d => {
     if (d.choice === 'file') {
-      Object.assign(X.song[d.id], d.file);
-      d.fvers.forEach(v => { const i = D.versions.findIndex(x => x.code === v.code); if (i >= 0) D.versions[i] = v; else D.versions.push(v); });
+      if (!d.same) { // outra música no mesmo código: a daqui sai por inteiro, sem sobrar versão dela na que entra
+        const gone = new Set(D.versions.filter(v => v.song === d.id).map(v => v.code));
+        D.versions = D.versions.filter(v => v.song !== d.id);
+        D.lists.forEach(l => { if ((l.items || []).some(c => gone.has(c))) { l.items = l.items.filter(c => !gone.has(c)); l.updated = t; } });
+        D.history = D.history.filter(h => !gone.has(h.code));
+        D.queue = D.queue.filter(q => !gone.has(q.code));
+        D.songs[D.songs.findIndex(x => x.id === d.id)] = Object.assign({}, d.file, { updated: t });
+      } else Object.assign(X.song[d.id], d.file, { updated: t });
+      d.fvers.forEach(v => { const i = D.versions.findIndex(x => x.code === v.code), n = Object.assign({}, v, { updated: t }); if (i >= 0) D.versions[i] = n; else D.versions.push(n); });
       changed++;
     } else if (d.choice === 'here') {
-      d.fvers.forEach(v => { if (!X.ver[v.code]) D.versions.push(v); });
+      if (d.same) d.fvers.forEach(v => { if (!X.ver[v.code]) D.versions.push(v); });
+      else d.fvers.forEach(v => { vmap[v.code] = null; });
     } else if (d.choice === 'both') {
       const id = nextSongCode();
-      const s2 = Object.assign({}, d.file, { id, updated: now() });
-      D.songs.push(s2); // reindex abaixo; id novo já conta para o próximo código
-      d.fvers.forEach(v => D.versions.push(Object.assign({}, v, { song: id, code: id + '-' + v.code.split('-')[1] })));
-      reindex(); added++;
+      smap[d.id] = id;
+      D.songs.push(Object.assign({}, d.file, { id, updated: t })); // id novo já conta para o próximo código
+      d.fvers.forEach(v => { const c = id + '-' + v.code.split('-')[1]; vmap[v.code] = c; D.versions.push(Object.assign({}, v, { song: id, code: c, updated: t })); });
+      added++;
     }
     reindex();
   });
+  // capa-de das músicas que vieram do arquivo acompanha o código novo
+  const fromFile = new Set(plan.file.songs.map(s => smap[s.id] || s.id));
+  D.songs.forEach(s => { if (fromFile.has(s.id) && smap[s.coverOf]) s.coverOf = smap[s.coverOf]; });
+  const moved = c => (c in vmap ? vmap[c] : c);
   plan.file.lists.forEach(l => {
     const i = D.lists.findIndex(x => x.id === l.id);
-    if (i < 0) D.lists.push(l); else if ((l.updated || 0) > (D.lists[i].updated || 0)) D.lists[i] = l;
+    const touched = (l.items || []).some(c => c in vmap);
+    const items = (l.items || []).map(moved).filter(Boolean);
+    const mine = Object.assign({}, l, { items });
+    if (i < 0) D.lists.push(mine);
+    else if (touched) { // a mesma lista tem códigos que aqui são de outra música: junta em vez de trocar
+      const base = (l.updated || 0) > (D.lists[i].updated || 0) ? mine : D.lists[i];
+      D.lists[i] = Object.assign({}, base, { items: uniq(D.lists[i].items.concat(items)), updated: t });
+    } else if ((l.updated || 0) > (D.lists[i].updated || 0)) D.lists[i] = mine;
   });
   const have = new Set(D.history.map(h => h.id));
-  plan.file.history.forEach(h => { if (!have.has(h.id)) D.history.push(h); });
-  reindex(); save('songs', 'versions', 'lists', 'history');
+  plan.file.history.forEach(h => { const c = moved(h.code); if (c && !have.has(h.id)) D.history.push(Object.assign({}, h, { code: c })); });
+  reindex(); save('songs', 'versions', 'lists', 'history', 'queue');
   return { added, changed };
 }
 
@@ -1456,6 +1480,7 @@ function applyImport(plan) {
    ===================================================================== */
 const SYNC = { busy: false, timer: null, due: 0, applying: false, lastTry: 0, prog: null, result: '', note: '', tick: null, PAR: 8, BATCH: 4000000, LAZY: 180000 };
 const ghCfg = () => D.settings.gh || null;
+const PUBLIC_ASK = 'ATENÇÃO: este repositório é PÚBLICO. Suas músicas, listas e histórico ficariam visíveis para qualquer pessoa na internet. O recomendado é um repositório privado. Continuar mesmo assim?';
 const ghOn = () => { const g = ghCfg(); return !!(g && g.token && g.repo); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 const b64 = t => { const u = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
@@ -1469,7 +1494,7 @@ async function ghError(r, method, path) {
   return e;
 }
 async function gh(path, o) {
-  const g = ghCfg(); o = o || {};
+  o = o || {}; const g = o.cfg || ghCfg();
   const r = await fetch('https://api.github.com/repos/' + g.repo + path, {
     method: o.method || 'GET', cache: 'no-store',
     headers: Object.assign({ Authorization: 'Bearer ' + g.token, Accept: o.accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, o.body ? { 'Content-Type': 'application/json' } : {}),
@@ -1598,6 +1623,41 @@ async function renumberAll() {
   await ghSyncNow(false);
   toast(ghCfg().err ? 'Reorganizado aqui, mas a sincronização falhou. Tente "Sincronizar agora".' : 'Códigos reorganizados e sincronizados.', { ms: 4000 }); render();
 }
+// Algo criado neste aparelho desde a última sincronização pode ter o mesmo código de outra coisa criada
+// em outro aparelho (versões da mesma música, por exemplo). Como a junção é pelo código, o daqui ganha um novo.
+function recodeClashes(rem) {
+  const known = D.sync.known || {}, kS = new Set(known.s || []), kV = new Set(known.v || []);
+  const rS = new Map((rem.songs || []).map(s => [s.id, s])), rV = new Map((rem.versions || []).map(v => [v.code, v]));
+  const tombs = Object.keys(Object.assign({}, rem.tomb || {}, D.sync.tomb || {}));
+  const diff = (a, b) => a && b && a.created && b.created && a.created !== b.created;
+  const sfx = c => parseInt(String(c).split('-')[1], 10) || 0;
+  const allV = () => D.versions.concat(rem.versions || []);
+  const vmap = {}, smap = {}, log = [];
+  // músicas: só quando duas faixas se cruzam (aparelho removido da lista, por exemplo)
+  D.songs.filter(s => !kS.has(s.id) && diff(s, rS.get(s.id)) && !sameWork(s, rS.get(s.id))).forEach(s => {
+    const slot = (devInfo() || {}).slot || 0; let max = slotLo(slot) - 1;
+    D.songs.map(x => x.id).concat([...rS.keys()], tombs.filter(k => k.startsWith('s:')).map(k => k.slice(2))).forEach(id => { const n = parseInt(id, 10); if (n >= slotLo(slot) && n <= slotHi(slot) && n > max) max = n; });
+    if (max + 1 > slotHi(slot)) throw new Error('Acabaram os códigos da faixa deste aparelho.');
+    const old = s.id, id = pad(max + 1, 6); smap[old] = id; s.id = id; s.updated = now();
+    D.versions.forEach(v => { if (v.song === old) { const c = id + '-' + String(v.code).split('-')[1]; vmap[v.code] = c; v.code = c; v.song = id; v.updated = now(); } });
+    log.push(s.title + ': ' + old + ' → ' + id);
+  });
+  // versões
+  D.versions.filter(v => !kV.has(v.code) && diff(v, rV.get(v.code)) && !(shKey(v) && shKey(v) === shKey(rV.get(v.code)))).forEach(v => {
+    let max = 0; allV().forEach(x => { if (x.song === v.song) max = Math.max(max, sfx(x.code)); });
+    tombs.forEach(k => { if (k.startsWith('v:' + v.song + '-')) max = Math.max(max, sfx(k)); });
+    const old = v.code, c = v.song + '-' + pad(max + 1, 2); vmap[old] = c; v.code = c; v.updated = now();
+    const s = D.songs.find(x => x.id === v.song); log.push((s ? s.title + ': ' : '') + old + ' → ' + c);
+  });
+  if (!log.length) return log;
+  D.songs.forEach(s => { if (smap[s.coverOf]) { s.coverOf = smap[s.coverOf]; s.updated = now(); } });
+  D.lists.forEach(l => { if ((l.items || []).some(c => vmap[c])) { l.items = l.items.map(c => vmap[c] || c); l.updated = now(); } });
+  D.history.forEach(h => { if (vmap[h.code]) h.code = vmap[h.code]; });
+  D.queue.forEach(q => { if (vmap[q.code]) q.code = vmap[q.code]; });
+  if (smap[ui.songSel]) ui.songSel = smap[ui.songSel];
+  reindex(); save('songs', 'versions', 'lists', 'history', 'queue');
+  return log;
+}
 function markKnown() { D.sync.known = { s: D.songs.map(x => x.id), v: D.versions.map(x => x.code), l: D.lists.map(x => x.id), g: langsCustom() }; }
 
 /* ---------- progresso e resultado (cartão "Sincronizar com o GitHub") ---------- */
@@ -1698,13 +1758,19 @@ async function ghSyncNow(manual) {
   if (SYNC.busy) { syncPaint(); return; }
   if (!navigator.onLine) { SYNC.note = 'Sem internet. Tento de novo quando voltar.'; syncPaint(); if (manual) toast(SYNC.note); return; }
   clearTimeout(SYNC.timer); SYNC.due = 0;
-  const g = ghCfg(); let summary = '';
+  const g = ghCfg(); let summary = '', recoded = [];
   SYNC.busy = true; SYNC.lastTry = now(); SYNC.note = ''; SYNC.result = ''; SYNC.prog = { t0: now(), step: 'check', i: 0, n: 0 }; g.err = ''; g.errStep = ''; g.errDetail = ''; ui.syncMsg = 'Sincronizando…'; render();
   clearInterval(SYNC.tick); SYNC.tick = setInterval(syncPaint, 1000);
   const took = () => { const s = Math.round((now() - SYNC.prog.t0) / 1000); return s < 1 ? 'menos de 1 s' : s + ' s'; };
   try {
+    // uma vez por repositório: se for público, só segue com a confirmação do dono
+    if (g.pubChecked !== g.repo) {
+      const info = await gh(''); g.branch = info.default_branch || 'main';
+      if (info.private === false && !(manual && confirm(PUBLIC_ASK))) throw Object.assign(new Error('public'), { cancel: true, note: 'O repositório de dados é público. Toque em Sincronizar agora para confirmar, ou torne-o privado no GitHub.' });
+      g.pubChecked = g.repo;
+    }
     if (await ghUnchanged()) {
-      g.last = now(); summary = 'Tudo em dia.'; SYNC.result = 'Nada mudou · ' + took();
+      g.last = now(); D.sync.repo = g.repo; summary = 'Tudo em dia.'; SYNC.result = 'Nada mudou · ' + took();
       save('settings', 'sync');
     } else for (let attempt = 0; attempt < 3; attempt++) {
       syncStep('down');
@@ -1712,7 +1778,8 @@ async function ghSyncNow(manual) {
       const tree = await ghTree();
       let rem = { songs: [], versions: [], lists: [], history: [], tomb: {} }; const catSha = tree['catalogo.json'];
       if (catSha) rem = JSON.parse(await ghBlob(catSha));
-      if (!g.last && (rem.songs || []).length && D.songs.length && !confirm('Este aparelho tem ' + D.songs.length + ' músicas e o GitHub já tem ' + rem.songs.length + '. Juntar os dois catálogos?')) { throw Object.assign(new Error('cancel'), { cancel: true }); }
+      // primeira conexão com músicas dos dois lados: quem escolhe é o usuário (juntar pelo código perderia músicas)
+      if (!g.last && !g.chosen && D.sync.repo !== g.repo && (rem.songs || []).length && D.songs.length) throw Object.assign(new Error('choose'), { choose: true });
       let reg = { devices: [] }; const regSha = tree['dispositivos.json']; let devSha = regSha;
       if (regSha) { try { reg = JSON.parse(await ghBlob(regSha)); } catch (e) { reg = { devices: [] }; } }
       if (reconcileDevices(reg)) {
@@ -1720,8 +1787,9 @@ async function ghSyncNow(manual) {
         catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) continue; throw e; }
       }
       D.settings.devs = reg.devices;
-      const oldArt = {}; D.songs.forEach(x => { if (x.art) oldArt[x.id] = x.art; });
       SYNC.applying = true;
+      recoded = recoded.concat(recodeClashes(rem));
+      const oldArt = {}; D.songs.forEach(x => { if (x.art) oldArt[x.id] = x.art; });
       localDeletions();
       // capas vindas do GitHub
       const remArt = {}; (rem.songs || []).forEach(s => { if (s.artFile) remArt[s.id] = s; });
@@ -1756,17 +1824,23 @@ async function ghSyncNow(manual) {
         catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) { SYNC.applying = false; continue; } throw e; }
       }
       D.sync.state = ref && newCat && devSha && !failed.length ? { repo: g.repo, etag: ref.etag, cat: newCat, dev: devSha, sig } : null;
-      markKnown(); g.last = now(); g.err = ''; summary = stat.local ? 'Atualizado com ' + stat.local + (stat.local === 1 ? ' mudança' : ' mudanças') + ' do GitHub.' : 'Tudo em dia.';
+      markKnown(); D.sync.repo = g.repo; g.last = now(); g.err = ''; summary = stat.local ? 'Atualizado com ' + stat.local + (stat.local === 1 ? ' mudança' : ' mudanças') + ' do GitHub.' : 'Tudo em dia.';
       SYNC.result = 'Concluído em ' + took() + (stat.local ? ' · ' + stat.local + (stat.local === 1 ? ' mudança recebida' : ' mudanças recebidas') : '') + (needPut ? ' · mudanças enviadas' : '') + (ups.length ? ' · ' + ups.length + (ups.length === 1 ? ' capa enviada' : ' capas enviadas') : '');
-      if (failed.length) SYNC.note = failed.length + (failed.length === 1 ? ' capa não baixou' : ' capas não baixaram') + '. Tento de novo na próxima sincronização.';
+      if (recoded.length) { SYNC.note = summary = 'Código repetido com outro aparelho. Mudou aqui: ' + recoded.slice(0, 4).join('; ') + (recoded.length > 4 ? ' e mais ' + (recoded.length - 4) : '') + '.'; }
+      if (failed.length) SYNC.note = (recoded.length ? SYNC.note + ' ' : '') + failed.length + (failed.length === 1 ? ' capa não baixou' : ' capas não baixaram') + '. Tento de novo na próxima sincronização.';
       D.queue = D.queue.filter(q => D.versions.some(v => v.code === q.code));
       reindex(); save('songs', 'versions', 'lists', 'history', 'queue', 'sync', 'settings');
       if (stat.local) { ui.songSel = ui.songSel && X.song[ui.songSel] ? ui.songSel : null; }
       break;
     }
-    ui.syncMsg = summary; if (manual) toast(summary);
+    ui.syncMsg = summary; if (recoded.length) toast(summary, { ms: 10000 }); else if (manual) toast(summary);
   } catch (e) {
-    if (e.cancel) { ui.syncMsg = 'Sincronização cancelada.'; SYNC.note = ui.syncMsg; }
+    if (e.choose) {
+      ui.syncMsg = 'Sincronização cancelada.'; SYNC.note = 'Falta escolher o que fazer com os dois catálogos. Toque em Sincronizar agora.';
+      // a janela só abre quando foi um toque; a sincronização automática apenas avisa no cartão
+      if (manual) setTimeout(() => { const top = ui.sheets[ui.sheets.length - 1]; if (!(top && top.type === 'repo') && repoOpen(g.repo, '', true)) ACT.rpCheck(); }, 0);
+    }
+    else if (e.cancel) { ui.syncMsg = 'Sincronização cancelada.'; SYNC.note = e.note || ui.syncMsg; if (manual) toast(SYNC.note, { ms: 5000 }); }
     else {
       const step = SYNC_STEPS.find(x => x[0] === SYNC.prog.step);
       g.err = ghErrMsg(e); g.errStep = step ? step[1] : ''; g.errDetail = new Date().toLocaleString('pt-BR') + ' · v' + APP_VERSION + ' · ' + g.errStep + ' · ' + (e.detail || (e.name + ': ' + e.message));
@@ -2463,14 +2537,16 @@ function viewHistory() {
 }
 
 /* ---------- ajustes ---------- */
-/* Endereços dos Workers: depois de configurados ficam só para leitura; trocar pede confirmação e abre uma janela */
+/* Endereços dos Workers e repositório de dados: depois de configurados ficam só para leitura; trocar pede confirmação e abre uma janela */
 const ADDR = {
   sala: { key: 'salaUrl', id: 'salaurl', nome: 'Endereço do Worker da sala', ph: 'https://karatube-sala.seunome.workers.dev' },
-  tv: { key: 'tvProxy', id: 'tvproxy', nome: 'Endereço do proxy', ph: 'https://karatube.seunome.workers.dev' }
+  tv: { key: 'tvProxy', id: 'tvproxy', nome: 'Endereço do proxy', ph: 'https://karatube.seunome.workers.dev' },
+  repo: { id: 'ghrepo', nome: 'Repositório de dados', ph: 'usuario/repositorio', item: 'repositório' }
 };
+const addrVal = k => (k === 'repo' ? (D.settings.gh || {}).repo : D.settings[ADDR[k].key]) || '';
 function addrField(k) {
-  const a = ADDR[k], v = D.settings[a.key] || '';
-  return `<p style="margin-top:10px;font-weight:700">${a.nome}</p><div class="field" style="margin-top:4px${v ? ';background:var(--surface2)' : ''}"><input id="${a.id}" ${v ? 'readonly' : `data-change="${a.key}"`} value="${esc(v)}" placeholder="${a.ph}" autocapitalize="off" autocomplete="off" spellcheck="false"${v ? ' style="color:var(--muted)"' : ''}></div>${v ? `<div style="margin-top:4px">${btn('Trocar endereço', 'addrChange', { cls: 'text sm', d: { k } })}</div>` : ''}`;
+  const a = ADDR[k], v = addrVal(k);
+  return `<p style="margin-top:10px;font-weight:700">${a.nome}</p><div class="field" style="margin-top:4px${v ? ';background:var(--surface2)' : ''}"><input id="${a.id}" ${v ? 'readonly' : a.key ? `data-change="${a.key}"` : ''} value="${esc(v)}" placeholder="${a.ph}" autocapitalize="off" autocomplete="off" spellcheck="false"${v ? ' style="color:var(--muted)"' : ''}></div>${v ? `<div style="margin-top:4px">${btn('Trocar ' + (a.item || 'endereço'), 'addrChange', { cls: 'text sm', d: { k } })}</div>` : ''}`;
 }
 function settingsCards() {
   const dv = devInfo() || { name: '', slot: 0 }; const devs = D.settings.devs || [];
@@ -2522,7 +2598,7 @@ function settingsCards() {
     sync: `<div class="card" id="synccard"><div class="fx ac g8"><h3 class="fx1">Sincronizar com o GitHub</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${ghOn() ? (D.settings.gh.err ? 'broken' : 'ok') : 'unverified'}"></span>${ghOn() ? (D.settings.gh.err ? 'Com erro' : 'Ligada') : 'Desligada'}</span></div>
       <p>Mantém o catálogo igual no celular e no tablet, e guarda uma cópia no seu repositório privado do GitHub. A fila e os ajustes não são sincronizados.</p>
       <div id="syncbox">${syncBox()}</div>
-      <p style="margin-top:10px;font-weight:700">Repositório de dados</p><div class="field" style="margin-top:4px"><input id="ghrepo" value="${esc((D.settings.gh || {}).repo || '')}" placeholder="usuario/repositorio" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      ${addrField('repo')}
       <p style="margin-top:10px;font-weight:700">Token de acesso</p><div class="field" style="margin-top:4px"><input id="ghtoken" type="password" value="" placeholder="${ghOn() ? 'guardado neste aparelho (cole outro para trocar)' : 'github_pat_…'}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="fx g8" style="margin-top:10px;flex-wrap:wrap">${btn(ghOn() ? 'Salvar e sincronizar' : 'Conectar e sincronizar', 'ghSave', { cls: 'primary fx1', style: 'flex:1 1 auto;padding:0 12px' })}${ghOn() ? btn('Sincronizar agora', 'ghSync', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' }) : ''}</div>
       ${ghOn() ? `<div style="margin-top:8px">${btn('Desconectar', 'ghOff', { cls: 'text sm' })}</div>` : ''}
@@ -2833,7 +2909,8 @@ SHEETS.import = t => {
     return `<div class="card" style="background:var(--surface2);margin-bottom:10px"><div class="jp" style="font-weight:700;font-size:16px">${esc(d.here.title)} <span class="mono muted" style="font-size:12px">${d.id}</span></div>
       ${d.same ? '' : `<div class="hint" style="color:var(--danger)">Atenção: no arquivo este código é de outra música (“${esc(d.file.title)}”).</div>`}
       <div class="fx g8" style="margin-top:10px;${ui.wide ? '' : 'flex-direction:column'}">${side({ t: 'Aqui', v: 'here' }, d.here, d.hvers, d.choice === 'here', hNew)}${side({ t: 'No arquivo', v: 'file' }, d.file, d.fvers, d.choice === 'file', fNew)}</div>
-      ${d.same ? '' : `<div class="radiocard ${d.choice === 'both' ? 'sel' : ''}" role="radio" aria-checked="${d.choice === 'both'}" style="margin:8px 0 0;background:var(--surface)" data-act="impChoice" data-id="${d.id}" data-v="both"><span class="rdot ${d.choice === 'both' ? 'on' : ''}"></span><span class="fx1"><b style="font-size:14px">Manter as duas</b><span class="d">A do arquivo entra com um código novo.</span></span></div>`}</div>`;
+      ${d.same ? '' : `<div class="radiocard ${d.choice === 'both' ? 'sel' : ''}" role="radio" aria-checked="${d.choice === 'both'}" style="margin:8px 0 0;background:var(--surface)" data-act="impChoice" data-id="${d.id}" data-v="both"><span class="rdot ${d.choice === 'both' ? 'on' : ''}"></span><span class="fx1"><b style="font-size:14px">Manter as duas</b><span class="d">A do arquivo entra com um código novo.</span></span></div>`}
+      ${!d.same && d.choice === 'file' ? '<div class="hint" style="color:var(--danger);margin-top:8px">A música daqui sai por inteiro, com as versões, o histórico e os lugares dela nas listas.</div>' : ''}${!d.same && d.choice === 'here' ? '<div class="hint" style="margin-top:8px">A música do arquivo não entra.</div>' : ''}</div>`;
   }).join('')}` : '';
   const extra = [p.listsNew && `${p.listsNew} ${p.listsNew === 1 ? 'lista nova' : 'listas novas'}`, p.listsUpd && `${p.listsUpd} ${p.listsUpd === 1 ? 'lista atualizada' : 'listas atualizadas'}`, p.histNew && `${p.histNew} ${p.histNew === 1 ? 'entrada' : 'entradas'} de histórico`].filter(Boolean);
   const same = p.iguais ? `<div class="fx ac" style="min-height:48px;padding:0 14px;border-radius:14px;border:1px dashed var(--line);color:var(--muted);font-size:13px;font-weight:600;margin-bottom:10px">${p.iguais} ${p.iguais === 1 ? 'música igual' : 'músicas iguais'} · nada a fazer</div>` : '';
@@ -3176,6 +3253,8 @@ const ACT = {
     const old = D.settings.gh || {};
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return toast('Escreva o repositório assim: usuario/repositorio');
     if (!tk && !old.token) return toast('Cole o token de acesso.');
+    // depois de Desconectar, ligar em outro repositório passa pela mesma escolha da troca
+    if (D.sync.repo && repo !== D.sync.repo && D.songs.length) { if (repoOpen(repo, tk)) ACT.rpCheck(); return; }
     D.settings.gh = Object.assign({}, old, { repo, token: tk || old.token, branch: repo === old.repo ? old.branch : '', err: '' });
     save('settings'); render(); ghSyncNow(true);
   },
@@ -3187,7 +3266,9 @@ const ACT = {
     if (ui.tab === 'aju' && !ui.sheets.length) { const c = $('#synccard'), s = $('[data-sk=aju]'); if (c && s) s.scrollTop += c.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; }
   },
   async ghCopyErr() { const g = ghCfg(); if (!g) return; const t = g.err + '\n' + (g.errDetail || ''); try { await navigator.clipboard.writeText(t); toast('Detalhes copiados.'); } catch (e) { toast(g.errDetail || g.err, { ms: 10000 }); } },
-  ghOff() { D.settings.gh = null; save('settings'); ui.syncMsg = ''; render(); toast('Sincronização desligada. Seus dados continuam aqui.'); },
+  ghOff() {
+    if (!confirm('Desconectar a sincronização deste aparelho? As músicas continuam nele, mas o cadastro fica bloqueado até conectar de novo, e o token guardado é apagado.')) return;
+    D.settings.gh = null; save('settings'); ui.syncMsg = ''; render(); toast('Sincronização desligada. Seus dados continuam aqui.'); },
   chkUpd() { checkUpdate(false); },
   doUpd() { applyUpdate(); },
   async tvDiag(d) {
@@ -3328,7 +3409,8 @@ const ACT = {
   qiconToggle() { ui.qiconOpen = !ui.qiconOpen; render(); },
   diagToggle() { ui.diagOpen = !ui.diagOpen; render(); },
   addrChange(d) {
-    const a = ADDR[d.k], v = D.settings[a.key] || '';
+    const a = ADDR[d.k], v = addrVal(d.k);
+    if (d.k === 'repo') { if (confirm('Quer mesmo trocar o repositório de dados?\n\nAtual: ' + v)) repoOpen(); return; }
     if (!confirm('Quer mesmo reconfigurar o ' + a.nome.replace('Endereço', 'endereço') + '?\n\nAtual: ' + v)) return;
     ui.addrNew = ''; openSheet({ type: 'addr', k: d.k });
   },
@@ -3518,6 +3600,220 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(pref
 // o teclado do celular pode deslocar a página inteira; ao sair do campo volta ao topo
 document.addEventListener('focusout', () => setTimeout(() => { if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0); }, 120));
 window.addEventListener('scroll', () => { if (window.scrollY) window.scrollTo(0, 0); }, { passive: true });
+
+'use strict';
+/* =====================================================================
+   KaraTube · troca do repositório de dados
+   1) pede repositório e token e testa o acesso (nada muda se falhar);
+   2) o usuário escolhe o que fazer com o catálogo deste aparelho:
+      usar o do novo, juntar os dois, ou cancelar.
+   A sincronização junta pelo código; aqui os códigos repetidos de músicas
+   diferentes são trocados antes, para nenhuma se perder.
+   ===================================================================== */
+
+// lê o repositório novo sem tocar na configuração atual e confere se o token grava
+async function repoProbe(repo, token) {
+  const cfg = { repo, token, branch: '' };
+  const info = await gh('', { cfg });
+  const branch = cfg.branch = info.default_branch || 'main';
+  let tree = {};
+  try { const t = await gh('/git/trees/' + encodeURIComponent(branch) + '?recursive=1', { cfg }); (t.tree || []).forEach(x => { if (x.type === 'blob') tree[x.path] = x.sha; }); }
+  catch (e) { if (e.status !== 404 && e.status !== 409) throw e; } // repositório vazio
+  const read = sha => gh('/git/blobs/' + sha, { cfg, accept: 'application/vnd.github.raw+json', text: true });
+  // um blob solto não muda nada no repositório, mas só é aceito de quem pode gravar (409 = repositório vazio)
+  try { await gh('/git/blobs', { cfg, method: 'POST', body: { content: 'karatube', encoding: 'utf-8' } }); }
+  catch (e) { if (e.status !== 409) throw e.status === 404 ? Object.assign(e, { status: 403 }) : e; }
+  const rem = tree['catalogo.json'] ? JSON.parse(await read(tree['catalogo.json'])) : {};
+  ['songs', 'versions', 'lists', 'history', 'langs'].forEach(k => { rem[k] = rem[k] || []; });
+  rem.tomb = rem.tomb || {};
+  let reg = { devices: [] };
+  if (tree['dispositivos.json']) { try { reg = JSON.parse(await read(tree['dispositivos.json'])); } catch (e) { } }
+  return { repo, token, branch, rem, reg, pub: info.private === false };
+}
+
+/* ---------- juntar: o repositório novo mantém os códigos dele ---------- */
+function repoJoin(rem, slot) {
+  const t = now(), R = clone(rem), L = clone({ songs: D.songs, versions: D.versions, lists: D.lists, history: D.history, queue: D.queue });
+  const sfx = code => parseInt(String(code).split('-')[1], 10) || 0;
+  const remById = new Map(R.songs.map(s => [s.id, s])), remOrig = R.songs.slice();
+  const byVid = new Map(); R.versions.forEach(v => { const k = shKey(v); if (k && remById.has(v.song) && !byVid.has(k)) byVid.set(k, v.song); });
+  const versOf = (list, id) => list.filter(v => v.song === id).sort((a, b) => a.code < b.code ? -1 : 1);
+  // 1) quem é a mesma música: mesmo cadastro (cópia do catálogo), mesmo vídeo ou mesmo título e cantor
+  const plan = L.songs.sort((a, b) => a.id < b.id ? -1 : 1).map(s => {
+    const r = remById.get(s.id);
+    if (r && s.created && r.created === s.created) return { s, dst: r, same: true };
+    const v = versOf(L.versions, s.id).find(x => byVid.has(shKey(x)));
+    return { s, dst: v ? remById.get(byVid.get(shKey(v))) : remOrig.find(x => sameWork(s, x)) || null };
+  });
+  // 2) códigos das músicas que só existem aqui: mudam só se o repositório já usa (ou já apagou) o mesmo
+  const used = new Set(remOrig.map(s => s.id));
+  Object.keys(R.tomb).forEach(k => { if (k.startsWith('s:')) used.add(k.slice(2)); });
+  const map = {}, mine = plan.filter(p => !p.dst);
+  mine.forEach(p => { if (!used.has(p.s.id)) map[p.s.id] = p.s.id; });
+  let max = slotLo(slot) - 1;
+  [...used, ...Object.keys(map)].forEach(id => { const n = parseInt(id, 10); if (n >= slotLo(slot) && n <= slotHi(slot) && n > max) max = n; });
+  let renum = 0;
+  mine.forEach(p => {
+    if (map[p.s.id]) return;
+    if (++max > slotHi(slot)) throw new Error('Acabaram os códigos da faixa deste aparelho.');
+    map[p.s.id] = pad(max, 6); renum++;
+  });
+  plan.forEach(p => { if (p.dst) map[p.s.id] = p.dst.id; p.lv = versOf(L.versions, p.s.id); }); // as versões de cada uma, antes de qualquer troca de código
+  // 3) músicas e versões
+  const vmap = {};
+  const nextSfx = id => { let m = 0; versOf(R.versions, id).forEach(v => { m = Math.max(m, sfx(v.code)); }); Object.keys(R.tomb).forEach(k => { if (k.startsWith('v:' + id + '-')) m = Math.max(m, sfx(k)); }); return m + 1; };
+  const fill = (to, from, keys) => { let ch = false; keys.forEach(k => { const has = x => Array.isArray(x) ? x.length : x; if (!has(to[k]) && has(from[k])) { to[k] = from[k]; ch = true; } }); return ch; };
+  plan.forEach(p => {
+    const s = p.s, id = map[s.id], lv = p.lv;
+    const cover = s.coverOf ? (map[s.coverOf] || '') : '';
+    if (!p.dst) {
+      delete s.artFile;
+      R.songs.push(Object.assign(s, { id, coverOf: cover, updated: t }));
+      lv.forEach(v => { const c = id + '-' + String(v.code).split('-')[1]; vmap[v.code] = c; R.versions.push(Object.assign(v, { code: c, song: id, updated: t })); });
+      return;
+    }
+    let d = p.dst;
+    if (p.same && (s.updated || 0) > (d.updated || 0)) { // a daqui foi editada depois: vale ela
+      const art = d.artFile; Object.keys(d).forEach(k => delete d[k]); Object.assign(d, s, { coverOf: cover, updated: t });
+      if (!d.art && art) d.artFile = art; else delete d.artFile;
+    } else {
+      let ch = fill(d, s, Object.keys(MERGE_FIELDS));
+      const line = x => { if (!String(d.note || '').includes(x)) { d.note = d.note ? d.note + String.fromCharCode(10) + x : x; ch = true; } };
+      if (!p.same) { // como em "Juntar músicas": a anotação soma e o outro título não se perde
+        if (s.note) line(s.note);
+        const tk = tKey(s.title); if (tk && tk !== tKey(d.title) && tk !== tKey(d.roman)) line('Outro título: ' + s.title);
+      }
+      if (!d.coverOf && cover && cover !== d.id) { d.coverOf = cover; ch = true; }
+      if (!d.art && !d.artFile && s.art) { d.art = s.art; ch = true; }
+      if (s.fav && !d.fav) { d.fav = true; ch = true; }
+      const have = new Set((d.singers || []).map(tKey));
+      (s.singers || []).forEach(a => { if (a && !have.has(tKey(a))) { d.singers = (d.singers || []).concat(a); have.add(tKey(a)); ch = true; } });
+      if (ch) d.updated = t;
+    }
+    lv.forEach(v => {
+      const k = shKey(v), cur = versOf(R.versions, d.id);
+      const x = cur.find(o => o.code === v.code && v.created && o.created === v.created) || (k && cur.find(o => shKey(o) === k));
+      if (!x) { const c = d.id + '-' + pad(nextSfx(d.id), 2); vmap[v.code] = c; R.versions.push(Object.assign(v, { code: c, song: d.id, updated: t })); return; }
+      vmap[v.code] = x.code;
+      let ch = fill(x, v, ['key', 'voice', 'vtype', 'script', 'channel', 'ytTitle', 'vnote', 'rating']);
+      if (!p.same && v.vnote && !String(x.vnote || '').includes(v.vnote)) { x.vnote = x.vnote + ' · ' + v.vnote; ch = true; }
+      const tags = uniq((x.tags || []).concat(v.tags || [])); if (tags.length > (x.tags || []).length) { x.tags = tags; ch = true; }
+      if ((v.sung || 0) > (x.sung || 0)) { x.sung = v.sung; ch = true; }
+      if ((v.lastSung || 0) > (x.lastSung || 0)) { x.lastSung = v.lastSung; ch = true; }
+      if (ch) x.updated = t;
+    });
+  });
+  // 4) listas, histórico, fila e idiomas acompanham os códigos
+  const lists = R.lists, byList = new Map(lists.map(l => [l.id, l]));
+  L.lists.forEach(l => {
+    const items = (l.items || []).map(c => vmap[c]).filter(Boolean), r = byList.get(l.id);
+    if (r) { r.items = uniq((r.items || []).concat(items)); r.updated = t; }
+    else lists.push(Object.assign(l, { items: uniq(items), updated: t }));
+  });
+  const hid = new Set(R.history.map(h => h.id));
+  L.history.forEach(h => { if (vmap[h.code] && !hid.has(h.id)) R.history.push(Object.assign(h, { code: vmap[h.code] })); });
+  const langs = R.langs, lid = new Set(langs.map(x => x.id));
+  clone(langRecs()).forEach(x => { if (!lid.has(x.id)) langs.push(Object.assign(x, { updated: t })); });
+  return {
+    songs: R.songs, versions: R.versions, lists, history: R.history, langs,
+    queue: L.queue.filter(q => vmap[q.code]).map(q => Object.assign(q, { code: vmap[q.code] })),
+    stats: { rep: plan.length - mine.length, renum, total: R.songs.length }
+  };
+}
+
+// grava a escolha: mode 'join' junta; 'use' deixa o aparelho com o que há no repositório novo
+function repoApply(p, mode) {
+  const me = devInfo(), oldSlot = me && me.slot;
+  let res;
+  try {
+    D.settings.devDel = []; // remoções de aparelhos eram do repositório antigo
+    if (me) reconcileDevices(clone(p.reg)); // a faixa deste aparelho no repositório novo
+    res = mode === 'join' ? repoJoin(p.rem, me ? me.slot : 0)
+      : Object.assign(clone({ songs: p.rem.songs, versions: p.rem.versions, lists: p.rem.lists, history: p.rem.history, langs: p.rem.langs }), { queue: [] });
+  } catch (e) { if (me) me.slot = oldSlot; throw e; }
+  clearTimeout(SYNC.timer); SYNC.due = 0; SYNC.applying = true;
+  D.songs = res.songs; D.versions = res.versions; D.lists = res.lists; D.history = res.history; D.queue = res.queue;
+  D.settings.langs = res.langs;
+  if (p.rem.langEmpty) { D.settings.langEmpty = p.rem.langEmpty.on; D.settings.langEmptyAt = p.rem.langEmpty.updated; }
+  D.settings.devs = [];
+  D.sync = { known: {}, tomb: clone(p.rem.tomb), state: null, repo: p.repo }; // as exclusões do repositório antigo não vão para o novo
+  D.settings.gh = { repo: p.repo, token: p.token, branch: p.branch, err: '', chosen: true, pubChecked: p.repo };
+  ui.songSel = null; ui.draft = null; ui.syncMsg = ''; SYNC.note = ''; SYNC.result = ''; ui.nowKey = null;
+  reindex(); save('songs', 'versions', 'lists', 'history', 'queue', 'settings', 'sync'); SYNC.applying = false;
+}
+
+/* ---------- janela ---------- */
+function repoOpen(repo, token, first) {
+  if (SALA.cfg()) { toast('Saia da sala do Modo Festa antes de trocar o repositório.', { ms: 4000 }); return false; }
+  ui.rp = { repo: repo || '', token: token || '', busy: false, err: '', probe: null, first: !!first };
+  openSheet({ type: 'repo' }); return true;
+}
+SHEETS.repo = () => {
+  const r = ui.rp || { repo: '', token: '', err: '', probe: null };
+  const title = r.first ? 'Dois catálogos' : 'Trocar repositório';
+  const head = `<div class="sh-t"><div class="fx1"><h3>${title}<small>${r.probe ? esc(r.probe.repo) : 'Repositório de dados'}</small></h3></div>${ib('close', 'closeSheet', 'Fechar')}</div>`;
+  const hint = t => `<p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.45">${t}</p>`;
+  const cancel = btn('Cancelar', 'closeSheet', { cls: 'lg' });
+  if (!r.probe) {
+    const old = r.first ? '' : (D.settings.gh || {}).repo || D.sync.repo || '';
+    return {
+      label: title,
+      html: `${head}<div class="sh-b" style="padding-top:10px">
+        ${old ? `<p class="muted" style="margin:0;font-size:13px;word-break:break-all">Atual: ${esc(old)}</p>` : ''}
+        <p style="margin:16px 0 4px;font-weight:700">${r.first ? 'Repositório' : 'Novo repositório'}</p><div class="field"><input id="rp-repo" data-enter="rpCheck" placeholder="usuario/repositorio" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(r.repo)}"></div>
+        <p style="margin:14px 0 4px;font-weight:700">${r.first ? 'Token' : 'Token do novo repositório'}</p><div class="field"><input id="rp-token" type="password" data-enter="rpCheck" placeholder="github_pat_…" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(r.token)}"></div>
+        ${hint(r.first ? 'Deixe o token vazio para usar o que você já colou. O app testa o acesso antes de mudar qualquer coisa.' : 'Deixe o token vazio só se o atual também tiver acesso ao novo repositório. O app testa o acesso antes de mudar qualquer coisa.')}
+        ${r.err ? `<p role="alert" style="margin:12px 0 0;color:var(--danger);font-weight:700;font-size:13px">${esc(r.err)}</p>` : ''}</div>
+        ${shFoot(cancel + btn(r.busy ? 'Verificando…' : 'Continuar', 'rpCheck', { cls: 'primary grow lg', dis: r.busy }))}`
+    };
+  }
+  const there = r.probe.rem.songs.length, here = D.songs.length, n = k => k + (k === 1 ? ' música' : ' músicas');
+  const opt = (label, mode, text, cls) => `<div style="margin-top:14px">${btn(label, 'rpGo', { cls: cls || '', style: 'width:100%;height:50px', d: { v: mode } })}${hint(text)}</div>`;
+  let body = '';
+  if (there && here) {
+    let st = null, fail = ''; try { st = repoJoin(r.probe.rem, devInfo() ? devInfo().slot : 0).stats; } catch (e) { fail = e.message; }
+    body = `<p style="margin:0">O ${r.first ? '' : 'novo '}repositório tem <b>${n(there)}</b>. Este aparelho tem <b>${n(here)}</b>.</p>`
+      + (st ? opt('Juntar os dois', 'join', [`Fica com ${n(st.total)}.`, st.rep ? `${st.rep} repetida${st.rep === 1 ? ' vira' : 's viram'} uma só.` : '', st.renum ? `${st.renum} daqui ${st.renum === 1 ? 'ganha' : 'ganham'} código novo, porque o repositório já usa o mesmo.` : ''].filter(Boolean).join(' '), 'primary') : hint('Não dá para juntar: ' + esc(fail)))
+      + opt(r.first ? 'Usar o do repositório' : 'Usar o do novo repositório', 'use', 'O aparelho passa a ter só o que está lá. As músicas, listas, histórico e fila de agora saem do aparelho.');
+  } else if (here) {
+    body = `<p style="margin:0">O novo repositório está vazio. Este aparelho tem <b>${n(here)}</b>.</p>`
+      + opt('Enviar o meu catálogo', 'join', 'Músicas, listas e histórico deste aparelho vão para o novo repositório.', 'primary')
+      + opt('Começar do zero', 'use', 'O aparelho fica vazio, sem as músicas, listas, histórico e fila de agora.');
+  } else {
+    body = `<p style="margin:0">Acesso conferido. O novo repositório ${there ? 'tem <b>' + n(there) + '</b>' : 'está vazio'}.</p>` + opt('Trocar', 'use', 'O aparelho passa a sincronizar com ele.', 'primary');
+  }
+  return {
+    label: title,
+    html: `${head}<div class="sh-b" style="padding-top:10px">${body}
+      ${here ? `<div style="margin-top:16px">${btn('Salvar backup antes (Downloads)', 'saveDevice', { cls: 'text sm' })}</div>` : ''}</div>
+      ${shFoot(btn('Cancelar', 'closeSheet', { cls: 'lg grow' }))}`
+  };
+};
+document.addEventListener('input', e => { const t = e.target; if (!ui.rp || !t) return; if (t.id === 'rp-repo') ui.rp.repo = t.value; if (t.id === 'rp-token') ui.rp.token = t.value; });
+Object.assign(ACT, {
+  async rpCheck() {
+    const r = ui.rp; if (!r || r.busy) return;
+    const repo = r.repo.trim(), token = r.token.trim() || (D.settings.gh || {}).token || '';
+    const fail = m => { r.err = m; r.busy = false; render(); };
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail('Escreva o repositório assim: usuario/repositorio');
+    if (!r.first && D.settings.gh && repo === D.settings.gh.repo && repo === (D.sync.repo || repo)) return fail('Este já é o repositório atual.');
+    if (!token) return fail('Cole o token do novo repositório.');
+    r.busy = true; r.err = ''; render();
+    try {
+      const p = await repoProbe(repo, token); if (ui.rp !== r) return;
+      if (p.pub && !confirm(PUBLIC_ASK)) return fail('Repositório público. Nada foi alterado.');
+      r.probe = p; r.busy = false; render();
+    }
+    catch (e) { if (ui.rp === r) fail(ghErrMsg(e) + ' Nada foi alterado.'); }
+  },
+  rpGo(d) {
+    const r = ui.rp; if (!r || !r.probe) return;
+    if (SYNC.busy) { toast('Espere a sincronização terminar.'); return; }
+    if (d.v === 'use' && D.songs.length && !confirm('As ' + D.songs.length + ' músicas deste aparelho, com listas, histórico e fila, saem dele. Continuar?')) return;
+    try { repoApply(r.probe, d.v); } catch (e) { toast(e.message, { ms: 5000 }); return; }
+    ui.rp = null; ui.sheets = []; render(); toast(r.first ? 'Pronto. Sincronizando…' : 'Repositório trocado.'); ghSyncNow(true);
+  }
+});
 
 /* QR code (modo bytes, correção M, versões 1 a 15) — gerador próprio, sem biblioteca */
 const QR = (() => {

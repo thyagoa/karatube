@@ -72,6 +72,7 @@ No Avanço automático e no Modo Festa, o app pede ao Android para a tela não a
 - **Botão Sync** (barra de baixo ou trilho): sincroniza na hora. Verde = em dia; vermelho = erro.
 - **Cartão nos Ajustes:** mostra o andamento (com a contagem das capas) e, se falhar, o erro, o passo em que parou, **Tentar de novo** e **Copiar detalhes**.
 - Se a mesma música for editada em dois aparelhos, vale a edição mais recente. Exclusões se propagam.
+- Se dois aparelhos criarem versões da mesma música antes de sincronizar, as duas ficam: uma ganha um código novo e o app avisa.
 
 ## 6. Ajustes
 
@@ -79,7 +80,7 @@ Cada cartão, botão e opção da aba **Ajustes** está explicado no **[Manual d
 
 ## 7. Backup
 
-**Ajustes › Backup (só para você)** salva uma cópia completa (Drive, WhatsApp…) ou em Downloads, e importa de volta mostrando o que é novo, diferente ou igual.
+**Ajustes › Backup (só para você)** salva uma cópia completa (Drive, WhatsApp…) ou em Downloads, e importa de volta mostrando o que é novo, diferente ou igual. Se um código do arquivo for de **outra** música, [veja as escolhas](MANUAL-AJUSTES.md#quando-o-mesmo-código-é-de-outra-música).
 
 ## 8. Trocar músicas com um amigo
 
