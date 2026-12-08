@@ -285,7 +285,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.31.0",APP_BUILD=1796689926,MGR=true;
+const APP_VERSION="1.32.0",APP_BUILD=1796691580,MGR=true;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -2463,6 +2463,15 @@ function viewHistory() {
 }
 
 /* ---------- ajustes ---------- */
+/* Endereços dos Workers: depois de configurados ficam só para leitura; trocar pede confirmação e abre uma janela */
+const ADDR = {
+  sala: { key: 'salaUrl', id: 'salaurl', nome: 'Endereço do Worker da sala', ph: 'https://karatube-sala.seunome.workers.dev' },
+  tv: { key: 'tvProxy', id: 'tvproxy', nome: 'Endereço do proxy', ph: 'https://karatube.seunome.workers.dev' }
+};
+function addrField(k) {
+  const a = ADDR[k], v = D.settings[a.key] || '';
+  return `<p style="margin-top:10px;font-weight:700">${a.nome}</p><div class="field" style="margin-top:4px${v ? ';background:var(--surface2)' : ''}"><input id="${a.id}" ${v ? 'readonly' : `data-change="${a.key}"`} value="${esc(v)}" placeholder="${a.ph}" autocapitalize="off" autocomplete="off" spellcheck="false"${v ? ' style="color:var(--muted)"' : ''}></div>${v ? `<div style="margin-top:4px">${btn('Trocar endereço', 'addrChange', { cls: 'text sm', d: { k } })}</div>` : ''}`;
+}
 function settingsCards() {
   const dv = devInfo() || { name: '', slot: 0 }; const devs = D.settings.devs || [];
   let next = '—'; try { next = nextSongCode() + '-01'; } catch (e) { }
@@ -2489,18 +2498,25 @@ function settingsCards() {
       ${langList().map(n => { const c = langCount(n), cu = !LANGS.includes(n); return `<div class="fx ac g8" style="min-height:44px;margin-top:4px;border-bottom:1px solid var(--line)"><span class="fx1 jp"><b>${esc(n)}</b> <span class="muted" style="font-size:12px">${LANGS.includes(n) ? 'padrão' : langsCustom().includes(n) ? 'seu' : 'veio das músicas'}</span></span><span class="mono muted" style="font-size:13px">${c} ${c === 1 ? 'música' : 'músicas'}</span>${cu ? `<button class="ib" style="width:36px;height:36px;color:${c ? 'var(--line)' : 'var(--danger)'}" data-act="langDel" data-id="${esc(n)}" ${c ? 'disabled title="Em uso"' : ''} aria-label="Remover ${esc(n)}">${ic('trash', 20)}</button>` : ''}</div>`; }).join('')}
       <label class="fx ac g8" style="min-height:48px;margin-top:4px"><input type="checkbox" data-change="langEmpty" ${langEmptyOn() ? 'checked' : ''} aria-label="Sem idioma"><span class="fx1"><b>Sem idioma</b> <span class="muted" style="font-size:12px">fixo · mostra no filtro as músicas sem idioma</span></span><span class="mono muted" style="font-size:13px">${langCount(LANG_NONE)} ${langCount(LANG_NONE) === 1 ? 'música' : 'músicas'}</span></label>
       <div class="fx g8" style="margin-top:10px"><div class="field fx1"><input id="langIn" data-enter="langAdd" enterkeyhint="done" placeholder="Novo idioma (ex.: Espanhol)" autocomplete="off" maxlength="24"></div>${btn('Adicionar', 'langAdd', { cls: 'primary', style: 'height:48px' })}</div></div>`,
-    qicon: `<div class="card"><h3>Botão de adicionar à fila</h3><p>Escolha o ícone do botão que coloca a música na fila.</p>
-      ${Object.keys(QICONS).map(k => `<button class="qopt ${(D.settings.qIcon || 'A') === k ? 'sel' : ''}" data-act="qIcon" data-v="${k}" role="radio" aria-checked="${(D.settings.qIcon || 'A') === k}"><span class="qbtn"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${QICONS[k]}</svg></span><span class="fx1">${QICON_NAMES[k]}</span></button>`).join('')}</div>`,
+    qicon: (() => {
+      const cur = QICONS[D.settings.qIcon] ? D.settings.qIcon : 'A';
+      const ico = k => `<span class="qbtn"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${QICONS[k]}</svg></span>`;
+      return `<div class="card"><h3>Botão de adicionar à fila</h3>${ui.qiconOpen
+        ? `<p>Escolha o ícone do botão que coloca a música na fila.</p>
+      ${Object.keys(QICONS).map(k => `<button class="qopt ${cur === k ? 'sel' : ''}" data-act="qIcon" data-v="${k}" role="radio" aria-checked="${cur === k}">${ico(k)}<span class="fx1">${QICON_NAMES[k]}</span></button>`).join('')}
+      <div style="margin-top:6px">${btn('Fechar', 'qiconToggle', { cls: 'text sm' })}</div>`
+        : `<div class="fx ac g12" style="margin-top:10px">${ico(cur)}<span class="fx1">${QICON_NAMES[cur]}</span>${btn('Mudar', 'qiconToggle', { cls: 'sm' })}</div>`}</div>`;
+    })(),
     fontes: `<div class="card"><h3>Fontes de dados online</h3><p>Escolha de onde o “Buscar online” pode trazer informações. Desligue as que você não usa.</p>
       ${BASES.map(b => `<label class="radiocard" style="align-items:center;padding:10px 12px;margin:8px 0 0"><input type="checkbox" data-change="srcOn" data-id="${b.id}" ${baseOn(b.id) ? 'checked' : ''} aria-label="${b.name}"><span class="fx1"><b style="font-size:15px">${b.name}</b><span class="d" style="font-size:12px">${b.about}</span><span class="d" style="font-size:12px;color:var(--accent);font-weight:700">Traz: ${b.gives}</span></span></label>`).join('')}</div>`,
     tv: `<div class="card"><div class="fx ac g8"><h3 class="fx1">Enviar para a TV</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${D.settings.tvScreen ? 'ok' : 'unverified'}"></span>${D.settings.tvScreen ? 'Pareada: ' + esc(D.settings.tvScreen.name) : 'Não pareada'}</span></div>
       <p>Recurso não oficial do YouTube. Precisa de um proxy seu (veja o passo a passo no LEIA-ME) para o navegador conseguir falar com o YouTube.</p>
-      <p style="margin-top:10px;font-weight:700">Endereço do proxy</p><div class="field" style="margin-top:4px"><input id="tvproxy" data-change="tvProxy" value="${esc(D.settings.tvProxy || '')}" placeholder="https://karatube.seunome.workers.dev" autocapitalize="off" spellcheck="false"></div>
+      ${addrField('tv')}
       ${D.settings.tvScreen ? `<div class="fx g8" style="margin-top:10px">${btn('Desparear', 'tvUnpair', { cls: 'fx1' })}</div>
-      <p style="margin-top:14px;font-weight:700">Diagnóstico da TV</p><p>Escuta o que a TV informa por 20 segundos. O terceiro botão fica escutando até o vídeo que está tocando acabar (deixe o app aberto e a tela ligada). O segundo botão também envia o 1º vídeo da fila no meio do teste. Depois, copie o resultado e cole na conversa com o Claude.</p>
+      ${ui.diagOpen || ui.tvBusy ? `<p style="margin-top:14px;font-weight:700">Diagnóstico da TV</p><p>Escuta o que a TV informa por 20 segundos. O terceiro botão fica escutando até o vídeo que está tocando acabar (deixe o app aberto e a tela ligada). O segundo botão também envia o 1º vídeo da fila no meio do teste. Depois, copie o resultado e cole na conversa com o Claude.</p>
       <div class="fx g8" style="margin-top:6px">${btn('Só escutar', 'tvDiag', { cls: 'fx1', dis: ui.tvBusy })}${btn('Escutar e enviar o 1º da fila', 'tvDiag', { cls: 'fx1', d: { send: '1' }, dis: ui.tvBusy })}</div>
       <div class="fx g8" style="margin-top:6px">${btn('Escutar até o fim do vídeo (máx. 10 min)', 'tvDiag', { cls: 'fx1', d: { full: '1' }, dis: ui.tvBusy })}</div>
-      ${ui.tvLog ? `<pre id="tvlog" style="margin-top:8px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.4 'JetBrains Mono',monospace;background:var(--surface2,rgba(127,127,127,.12));padding:8px;border-radius:8px">${esc(ui.tvLog)}</pre><div class="fx g8" style="margin-top:6px">${btn('Copiar resultado', 'tvLogCopy', { cls: 'fx1' })}</div>` : ''}` : `<p style="margin-top:10px">Na TV, abra o YouTube › Configurações › Vincular com código da TV e digite o código de 12 dígitos aqui.</p>
+      ${ui.tvLog ? `<pre id="tvlog" style="margin-top:8px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.4 'JetBrains Mono',monospace;background:var(--surface2,rgba(127,127,127,.12));padding:8px;border-radius:8px">${esc(ui.tvLog)}</pre><div class="fx g8" style="margin-top:6px">${btn('Copiar resultado', 'tvLogCopy', { cls: 'fx1' })}</div>` : ''}<div style="margin-top:6px">${btn('Ocultar diagnóstico', 'diagToggle', { cls: 'text sm', dis: ui.tvBusy })}</div>` : `<div style="margin-top:10px">${btn('Mostrar diagnóstico', 'diagToggle', { cls: 'text sm' })}</div>`}` : `<p style="margin-top:10px">Na TV, abra o YouTube › Configurações › Vincular com código da TV e digite o código de 12 dígitos aqui.</p>
       <div class="fx g8" style="margin-top:6px"><div class="field fx1"><input id="tvcode" placeholder="000 000 000 000" inputmode="numeric" style="font-family:'JetBrains Mono',monospace;font-size:16px"></div>${btn('Parear', 'tvPair', { style: 'height:48px' })}</div>`}</div>`,
     sala: SALA.card(),
     sync: `<div class="card" id="synccard"><div class="fx ac g8"><h3 class="fx1">Sincronizar com o GitHub</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${ghOn() ? (D.settings.gh.err ? 'broken' : 'ok') : 'unverified'}"></span>${ghOn() ? (D.settings.gh.err ? 'Com erro' : 'Ligada') : 'Desligada'}</span></div>
@@ -2961,6 +2977,19 @@ SHEETS.impLog = t => {
   };
 };
 
+/* trocar o endereço de um Worker (confirmado antes em ACT.addrChange) */
+SHEETS.addr = t => {
+  const a = ADDR[t.k];
+  return {
+    label: 'Trocar endereço',
+    html: `<div class="sh-t"><div class="fx1"><h3>Trocar endereço<small>${a.nome}</small></h3></div>${ib('close', 'closeSheet', 'Fechar')}</div><div class="sh-b" style="padding-top:10px">
+      <p class="muted" style="margin:0;font-size:13px;line-height:1.45;word-break:break-all">Atual: ${esc(D.settings[a.key] || '')}</p>
+      <p style="margin:16px 0 4px;font-weight:700">Novo endereço</p><div class="field"><input id="addrnew" data-enter="addrSave" placeholder="${a.ph}" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(ui.addrNew || '')}"></div></div>
+      ${shFoot(btn('Cancelar', 'closeSheet', { cls: 'lg' }) + btn('Salvar', 'addrSave', { cls: 'primary grow lg' }))}`
+  };
+};
+document.addEventListener('input', e => { if (e.target && e.target.id === 'addrnew') ui.addrNew = e.target.value; });
+
 'use strict';
 /* =====================================================================
    KaraTube · ações, eventos e inicialização
@@ -3068,6 +3097,7 @@ async function expOut(t, save) {
 const ACT = {
   tab(d) {
     const same = ui.tab === d.t;
+    ui.qiconOpen = false; ui.diagOpen = false; ui.orderOpen = false;
     ui.tab = d.t; ui.sheets = [];
     if (same && !ui.wide) { if (d.t === 'cat') ui.songSel = null; if (d.t === 'lis') { ui.listSel = null; } }
     if (d.t === 'cad' && !ui.draft) ui.draft = newDraft('new');
@@ -3294,7 +3324,20 @@ const ACT = {
   pick(d) { const x = ui.draft; x[d.f] = x[d.f] === d.v ? '' : d.v; render(); },
   pickLink(d) { ui.draft.link = d.v; render(); },
   pickRate(d) { const n = +d.n; ui.draft.rating = ui.draft.rating === n ? 0 : n; render(); },
-  qIcon(d) { D.settings.qIcon = d.v; save('settings'); render(); },
+  qIcon(d) { D.settings.qIcon = d.v; ui.qiconOpen = false; save('settings'); render(); },
+  qiconToggle() { ui.qiconOpen = !ui.qiconOpen; render(); },
+  diagToggle() { ui.diagOpen = !ui.diagOpen; render(); },
+  addrChange(d) {
+    const a = ADDR[d.k], v = D.settings[a.key] || '';
+    if (!confirm('Quer mesmo reconfigurar o ' + a.nome.replace('Endereço', 'endereço') + '?\n\nAtual: ' + v)) return;
+    ui.addrNew = ''; openSheet({ type: 'addr', k: d.k });
+  },
+  addrSave() {
+    const t = ui.sheets[ui.sheets.length - 1]; if (!t || t.type !== 'addr') return;
+    const a = ADDR[t.k], v = (ui.addrNew || '').trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(v) && !/^http:\/\/localhost/i.test(v)) { toast('Digite o endereço completo, começando com https://'); return; }
+    D.settings[a.key] = v; save('settings'); ui.addrNew = ''; ui.sheets.pop(); render(); toast('Endereço trocado.');
+  },
   clearQ() { ui.query = ''; ui.limit = 150; const q = $('#q'); if (q) { q.value = ''; q.focus(); } const c = $('.qclear'); if (c) c.hidden = true; updateList(); },
   addAlias() { const e = $('#f-aliasIn'); const v = e && e.value.trim(); if (!v) return; const x = ui.draft; x.aliasIn = ''; if (v === (x.singer || '').trim() || x.aliases.includes(v)) toast('Essa grafia já está na lista.'); else x.aliases.push(v); render(); const n = $('#f-aliasIn'); if (n) n.focus(); },
   rmAlias(d) { ui.draft.aliases.splice(+d.i, 1); render(); },
@@ -3997,7 +4040,7 @@ const SALA = {
     const c = SALA.cfg(); const dot = !c ? 'unverified' : (SALA.st === 'on' ? 'ok' : (SALA.st === 'conn' ? 'unverified' : 'broken'));
     const lbl = !c ? 'Fora da sala' : ({ owner: 'Dono', mod: 'Moderador', guest: 'Convidado' }[SALA.role()] + ' · ' + (SALA.st === 'on' ? 'conectado' : SALA.st === 'conn' ? 'conectando…' : 'sem conexão'));
     const head = `<div class="fx ac g8"><h3 class="fx1">Modo Festa · fila compartilhada</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${dot}"></span>${lbl}</span></div>`;
-    const urlF = `<p style="margin-top:10px;font-weight:700">Endereço do Worker da sala</p><div class="field" style="margin-top:4px"><input id="salaurl" data-change="salaUrl" value="${esc(D.settings.salaUrl || '')}" placeholder="https://karatube-sala.seunome.workers.dev" autocapitalize="off" spellcheck="false"></div>`;
+    const urlF = addrField('sala');
     const nameF = `<p style="margin-top:10px;font-weight:700">Nome na sala</p><div class="field" style="margin-top:4px"><input id="salaname" data-change="salaName" value="${esc(D.settings.salaName || '')}" placeholder="${esc(SALA.name())}" maxlength="30" autocomplete="off"></div>`;
     if (!c) return `<div class="card">${head}
       <p>Modo Festa: uma fila só para todos os aparelhos, com convidados pedindo músicas pelo celular deles. Quem cria a sala é o dono; aparelhos com o mesmo token do GitHub entram como moderadores; os convidados entram só com o código. Precisa do Worker da sala (veja o LEIA-ME-SALA).</p>${urlF}${nameF}
