@@ -60,24 +60,7 @@ No celular, a barra acima do menu mostra a música da vez, com **abrir a fila**,
 
 ## 6. Ajustes
 
-| Cartão | Para quê |
-|---|---|
-| Aparência | Tema claro, escuro ou do sistema |
-| Modo Festa | [Manual do Modo Festa](LEIA-ME-SALA.md) |
-| Backup e Exportar para outra pessoa | Seções [7](#7-backup) e [8](#8-trocar-músicas-com-um-amigo) |
-| Idiomas | Criar e remover os seus; ligar a categoria "Sem idioma". Sincroniza |
-| Fontes de dados online | Escolher de onde o **Buscar online** traz dados |
-| Sincronizar com o GitHub | Repositório, token e andamento |
-| Este aparelho | Apelido e faixa de códigos |
-| Enviar para a TV | [Manual da TV](LEIA-ME-TV.md) |
-| Botão de adicionar à fila | Toque em **Mudar** para escolher o ícone |
-| Organizar códigos | Tira os buracos da numeração (veja abaixo) |
-| Armazenamento | Pedir ao Android que não apague os dados sozinho |
-| Versão do app | **Verificar atualização** › **Atualizar agora** |
-
-**Proteção contra toques sem querer:** os endereços dos Workers ficam só para leitura depois de preenchidos (use **Trocar endereço**); o diagnóstico da TV e a opção de reorganizar códigos ficam escondidos.
-
-**Organizar códigos** muda o número das músicas (000001, 000002…). Não tem desfazer. Antes, sincronize todos os aparelhos; depois, sincronize os outros antes de cadastrar neles.
+Cada cartão, botão e opção da aba **Ajustes** está explicado no **[Manual dos Ajustes](MANUAL-AJUSTES.md)**.
 
 ## 7. Backup
 

@@ -122,7 +122,7 @@ O token é mostrado **uma única vez**. Deixe um lugar pronto para colar (um blo
 
 ✅ **Deu certo se** o catálogo aparecer igual nos dois aparelhos.
 
-Cada aparelho recebe sozinho uma faixa de códigos diferente (o 1º usa `000001–099999`, o 2º `100000–199999`…). Dá para ver em **Ajustes › Este aparelho**.
+Cada aparelho recebe sozinho uma faixa de códigos diferente (o 1º usa `000001–099999`, o 2º `100000–199999`…). Dá para ver em [**Ajustes › Este aparelho**](MANUAL-AJUSTES.md#este-aparelho).
 
 ## Computador (gerenciador)
 
@@ -174,5 +174,6 @@ Se o botão disser que o seu fork já está em dia (*This branch is up to date*)
 ## Próximos passos
 
 - [Manual de uso](MANUAL-DE-USO.md)
+- [Manual dos Ajustes](MANUAL-AJUSTES.md): o que faz cada opção
 - [Mandar os vídeos para a TV](LEIA-ME-TV.md)
 - [Fazer uma festa](LEIA-ME-SALA.md)

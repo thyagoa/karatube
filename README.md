@@ -17,6 +17,7 @@ Não tem loja de aplicativos e não tem mensalidade. O catálogo fica no seu apa
 |---|---|---|---|
 | Instalar e cadastrar músicas (obrigatório) | [Manual de instalação](MANUAL-INSTALACAO.md) | Conta grátis no GitHub | 20 min |
 | Saber usar no dia a dia | [Manual de uso](MANUAL-DE-USO.md) | O app já instalado | consulta |
+| Entender cada opção dos Ajustes | [Manual dos Ajustes](MANUAL-AJUSTES.md) | O app já instalado | consulta |
 | Mandar os vídeos para a TV (opcional) | [Manual da TV](LEIA-ME-TV.md) | Conta grátis na Cloudflare | 10 min |
 | Deixar os amigos pedirem músicas (opcional) | [Manual do Modo Festa](LEIA-ME-SALA.md) | Contas no GitHub e na Cloudflare | 15 min |
 | Resolver um problema | [Problemas frequentes](PROBLEMAS.md) | — | consulta |

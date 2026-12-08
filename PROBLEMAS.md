@@ -6,6 +6,7 @@ Procure pela **mensagem** ou pelo **sintoma**.
 - [Fork](#fork)
 - [Sincronização e token](#sincronização-e-token)
 - [Cadastro](#cadastro)
+- [Aparelhos e Ajustes](#aparelhos-e-ajustes)
 - [Instalação do Worker da festa](#instalação-do-worker-da-festa)
 - [Modo Festa](#modo-festa)
 - [TV](#tv)
@@ -95,6 +96,32 @@ A sincronização nunca terminou com sucesso neste aparelho. Siga o [passo 4](MA
 
 ### O romaji não funciona
 A primeira vez baixa um dicionário (~17 MB) e precisa de internet.
+
+---
+
+## Aparelhos e Ajustes
+
+### O mesmo aparelho aparece duas vezes na lista
+Acontece quando o app é reinstalado, quando os dados são limpos ou quando se usa dois endereços (o original e o fork): cada vez conta como um aparelho novo. Em **Ajustes › Este aparelho**, toque em **Remover** no registro antigo. [Como funciona](MANUAL-AJUSTES.md#este-aparelho).
+
+### "A faixa deste aparelho já era de outro."
+Não é erro. O app escolheu uma faixa livre para os códigos não se repetirem.
+
+### Removi um aparelho e ele voltou
+Ele sincronizou de novo. Desconecte a sincronização nele, ou apague o token dele no GitHub, e remova outra vez.
+
+### Perdi um aparelho
+1. No GitHub: **Settings › Developer settings › Personal access tokens › Fine-grained tokens** e apague o token dele.
+2. No app, em **Ajustes › Este aparelho**, remova o aparelho.
+
+### A lixeira de um idioma está apagada
+Há músicas usando esse idioma, ou ele é um dos que já vêm no app. Troque o idioma dessas músicas e tente de novo.
+
+### Não vejo o cartão "Organizar códigos"
+Ele só aparece com a sincronização funcionando neste aparelho.
+
+### Não acho o campo do endereço do Worker da festa
+Ele só aparece fora de uma sala. Toque em **Sair da sala**.
 
 ---
 
