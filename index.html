@@ -287,7 +287,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.33.0",APP_BUILD=1796934607,MGR=false;
+const APP_VERSION="1.34.0",APP_BUILD=1796935600,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -1520,7 +1520,7 @@ function applyImport(plan) {
    Mesclagem por registro: vence o mais recente (updated). Exclusões viajam como
    "tombstones" (D.sync.tomb). A fila e os ajustes NÃO são sincronizados.
    ===================================================================== */
-const SYNC = { busy: false, timer: null, due: 0, applying: false, lastTry: 0, prog: null, result: '', note: '', tick: null, PAR: 8, BATCH: 4000000, LAZY: 180000 };
+const SYNC = { again: false, busy: false, timer: null, due: 0, applying: false, lastTry: 0, prog: null, result: '', note: '', tick: null, PAR: 8, BATCH: 4000000, LAZY: 180000 };
 const ghCfg = () => D.settings.gh || null;
 const PUBLIC_ASK = 'ATENÇÃO: este repositório é PÚBLICO. Suas músicas, listas e histórico ficariam visíveis para qualquer pessoa na internet. O recomendado é um repositório privado. Continuar mesmo assim?';
 const ghOn = () => { const g = ghCfg(); return !!(g && g.token && g.repo); };
@@ -1575,29 +1575,75 @@ function localDeletions() {
   ['s', 'v', 'l', 'g'].forEach(k => (known[k] || []).forEach(id => { if (!have[k].has(id) && !tomb[sKey(k, id)]) tomb[sKey(k, id)] = now(); }));
 }
 const cmpForm = (k, x) => { if (k !== 's' || !x.art || !x.art.startsWith('data:')) return x; const c = Object.assign({}, x); c.artFile = 'capas/' + c.id + '-' + hashStr(c.art) + '.txt'; delete c.art; return c; };
-function mergeSet(k, local, remote, idf, tomb, stat) {
+/* ---------- junção campo por campo ----------
+   D.sync.base guarda como cada registro estava na última vez que este aparelho viu o repositório. Com isso dá para saber
+   quem mudou o quê: um campo alterado só de um lado vale, mesmo que o outro registro seja mais novo. Só quando os dois
+   lados mudaram o MESMO campo vence o mais recente. Sem base (primeira vez), vence o registro mais recente. */
+const baseOf = j => {
+  const by = (list, k) => (list || []).reduce((a, x) => (a[x[k]] = x, a), {});
+  return JSON.parse(JSON.stringify({ repo: (ghCfg() || {}).repo, s: by(j.songs, 'id'), v: by(j.versions, 'code'), l: by(j.lists, 'id') }));
+};
+const baseNow = () => baseOf(JSON.parse(serialize(0)));
+const coverId = x => !x ? '' : x.art ? (x.art.startsWith('data:') ? 'capas/' + x.id + '-' + hashStr(x.art) + '.txt' : x.art) : (x.artFile || '');
+const eq = (a, b) => stable(a === undefined ? null : a) === stable(b === undefined ? null : b);
+// listas e tags: o que um lado acrescentou ou tirou vale; a ordem é a do lado mais novo
+function mergeArr(l, r, b, lNewer) {
+  const L = new Set(l), R = new Set(r), B = new Set(b);
+  return uniq((lNewer ? l.concat(r) : r.concat(l)).filter(x => (L.has(x) && R.has(x)) || !B.has(x)));
+}
+function merge3(k, l, r, b) {
+  const lNewer = (l.updated || 0) >= (r.updated || 0), out = {};
+  new Set(Object.keys(l).concat(Object.keys(r))).forEach(key => {
+    if (key === 'updated' || (k === 's' && (key === 'art' || key === 'artFile'))) return;
+    const a = l[key], c = r[key], o = b[key]; let v;
+    if (k === 'v' && key === 'sung') v = Math.max(0, (a || 0) + (c || 0) - (o || 0));   // contador: soma o que cada lado cantou
+    else if (eq(a, c) || eq(c, o)) v = a;
+    else if (eq(a, o)) v = c;
+    else if (key === 'lastSung') v = Math.max(a || 0, c || 0) || null;
+    else if ((k === 'l' && key === 'items') || (k === 'v' && key === 'tags')) v = mergeArr(a || [], c || [], o || [], lNewer);
+    else v = lNewer ? a : c;
+    if (v !== undefined) out[key] = v;
+  });
+  if (k === 's') {   // capa: a imagem daqui e o arquivo no repositório são a mesma coisa; remover também é mudança
+    const cl = coverId(l), cr = coverId(r), cb = coverId(b);
+    const mine = cl === cr || cr === cb || (cl !== cb && lNewer), src = mine ? l : r;
+    if (src.art !== undefined) out.art = src.art;
+    if (!src.art && src.artFile) out.artFile = src.artFile;
+  }
+  out.updated = Math.max(l.updated || 0, r.updated || 0);
+  return out;
+}
+function mergeSet(k, local, remote, idf, tomb, stat, base) {
   const L = new Map(local.map(x => [idf(x), x])), R = new Map(remote.map(x => [idf(x), x]));
   const out = [];
   new Set([...L.keys(), ...R.keys()]).forEach(id => {
     const l = L.get(id), r = R.get(id), t = tomb[sKey(k, id)] || 0;
     let w = l && r ? ((r.updated || 0) > (l.updated || 0) ? r : l) : (l || r);
     if (t && t > (w.updated || 0)) { if (l) stat.local++; if (r) stat.remote++; return; }
-    if (l && r) { const diff = stable(cmpForm(k, r)) !== stable(cmpForm(k, l)); if (diff && w === r) stat.local++; if (diff && w === l) stat.remote++; }
-    else if (l) stat.remote++; else stat.local++;
+    if (l && r) {
+      const b = base && base[id];
+      // a base só vale se os três são o mesmo cadastro (um código pode ter passado para outra música)
+      if (b && l.created === r.created && b.created === l.created) w = merge3(k, l, r, b);
+      else if (k === 's' && w === l && !l.art && !l.artFile && r.artFile) w = Object.assign({}, l, { artFile: r.artFile });   // sem base: não perder capa que só falta baixar
+      const sw = stable(cmpForm(k, w));
+      if (sw !== stable(cmpForm(k, l))) stat.local++;
+      if (sw !== stable(cmpForm(k, r))) stat.remote++;
+    } else if (l) stat.remote++; else stat.local++;
     out.push(w);
   });
   return out;
 }
 function mergeRemote(rem) {
+  const base = D.sync.base && D.sync.base.repo === (ghCfg() || {}).repo ? D.sync.base : {};
   const stat = { local: 0, remote: 0 };
   const tomb = Object.assign({}, rem.tomb || {});
   Object.keys(D.sync.tomb).forEach(k => { if ((D.sync.tomb[k] || 0) > (tomb[k] || 0)) { tomb[k] = D.sync.tomb[k]; stat.remote++; } });
   D.sync.tomb = tomb;
   const remSongs = (rem.songs || []).map(s => s);
-  D.songs = mergeSet('s', D.songs, remSongs, x => x.id, tomb, stat);
+  D.songs = mergeSet('s', D.songs, remSongs, x => x.id, tomb, stat, base.s);
   const sid = new Set(D.songs.map(s => s.id));
-  D.versions = mergeSet('v', D.versions, rem.versions || [], x => x.code, tomb, stat).filter(v => sid.has(v.song));
-  D.lists = mergeSet('l', D.lists, rem.lists || [], x => x.id, tomb, stat);
+  D.versions = mergeSet('v', D.versions, rem.versions || [], x => x.code, tomb, stat, base.v).filter(v => sid.has(v.song));
+  D.lists = mergeSet('l', D.lists, rem.lists || [], x => x.id, tomb, stat, base.l);
   D.settings.langs = mergeSet('g', langRecs(), rem.langs || [], x => x.id, tomb, stat);
   const re = rem.langEmpty; if (re && (re.updated || 0) > (D.settings.langEmptyAt || 0)) { D.settings.langEmpty = re.on; D.settings.langEmptyAt = re.updated; stat.local++; } else if ((D.settings.langEmptyAt || 0) > ((re || {}).updated || 0)) stat.remote++;
   const vc = new Set(D.versions.map(v => v.code)); const hid = new Set(D.history.map(h => h.id));
@@ -1700,7 +1746,20 @@ function recodeClashes(rem) {
   reindex(); save('songs', 'versions', 'lists', 'history', 'queue');
   return log;
 }
-function markKnown() { D.sync.known = { s: D.songs.map(x => x.id), v: D.versions.map(x => x.code), l: D.lists.map(x => x.id), g: langsCustom() }; }
+// conhecido = está no repositório (e aqui): o resto ainda é novidade deste aparelho
+function markKnown(j) {
+  const both = (list, mine, k) => { const h = new Set(mine); return (list || []).map(x => x[k]).filter(id => h.has(id)); };
+  D.sync.known = { s: both(j.songs, D.songs.map(x => x.id), 'id'), v: both(j.versions, D.versions.map(x => x.code), 'code'), l: both(j.lists, D.lists.map(x => x.id), 'id'), g: both(j.langs, langsCustom(), 'id') };
+}
+// o que foi enviado conta como conhecido mesmo que tenha sido apagado aqui durante o envio (a exclusão viaja depois)
+function markSent(j) { D.sync.known = { s: (j.songs || []).map(x => x.id), v: (j.versions || []).map(x => x.code), l: (j.lists || []).map(x => x.id), g: (j.langs || []).map(x => x.id) }; }
+
+// quem vem de uma versão sem base e não mudou nada desde a última sincronização: o que está aqui é a base
+function seedBase() {
+  const g = ghCfg(), st = D.sync.state;
+  if (!g || (D.sync.base && D.sync.base.repo === g.repo) || !st || st.repo !== g.repo || st.sig !== localSig()) return false;
+  D.sync.base = baseNow(); return true;
+}
 
 /* ---------- progresso e resultado (cartão "Sincronizar com o GitHub") ---------- */
 const SYNC_STEPS = [['check', 'Verificando o que mudou'], ['down', 'Baixando o catálogo'], ['covers', 'Baixando capas'], ['up', 'Enviando capas'], ['send', 'Enviando mudanças']];
@@ -1799,7 +1858,7 @@ async function ghSyncNow(manual) {
   if (!ghOn()) return;
   if (SYNC.busy) { syncPaint(); return; }
   if (!navigator.onLine) { SYNC.note = 'Sem internet. Tento de novo quando voltar.'; syncPaint(); if (manual) toast(SYNC.note); return; }
-  clearTimeout(SYNC.timer); SYNC.due = 0;
+  clearTimeout(SYNC.timer); SYNC.due = 0; SYNC.again = false;
   const g = ghCfg(); let summary = '', recoded = [];
   SYNC.busy = true; SYNC.lastTry = now(); SYNC.note = ''; SYNC.result = ''; SYNC.prog = { t0: now(), step: 'check', i: 0, n: 0 }; g.err = ''; g.errStep = ''; g.errDetail = ''; ui.syncMsg = 'Sincronizando…'; render();
   clearInterval(SYNC.tick); SYNC.tick = setInterval(syncPaint, 1000);
@@ -1811,6 +1870,7 @@ async function ghSyncNow(manual) {
       if (info.private === false && !(manual && confirm(PUBLIC_ASK))) throw Object.assign(new Error('public'), { cancel: true, note: 'O repositório de dados é público. Toque em Sincronizar agora para confirmar, ou torne-o privado no GitHub.' });
       g.pubChecked = g.repo;
     }
+    seedBase();
     if (await ghUnchanged()) {
       g.last = now(); D.sync.repo = g.repo; summary = 'Tudo em dia.'; SYNC.result = 'Nada mudou · ' + took();
       save('settings', 'sync');
@@ -1829,25 +1889,25 @@ async function ghSyncNow(manual) {
         catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) continue; throw e; }
       }
       D.settings.devs = reg.devices;
-      SYNC.applying = true;
+      SYNC.applying = true;   // só nos trechos sem espera: edições do usuário durante a rede precisam contar
       recoded = recoded.concat(recodeClashes(rem));
+      const seen = JSON.parse(JSON.stringify(rem)), remBase = baseOf(seen);
       const oldArt = {}; D.songs.forEach(x => { if (x.art) oldArt[x.id] = x.art; });
       localDeletions();
       // capas vindas do GitHub
-      const remArt = {}; (rem.songs || []).forEach(s => { if (s.artFile) remArt[s.id] = s; });
       const stat = mergeRemote(rem);
+      // daqui em diante o que veio do repositório já está aqui: base e dados são gravados juntos
+      D.sync.base = remBase; markKnown(seen);
+      D.songs.forEach(x => { if (!x.art && oldArt[x.id] && oldArt[x.id].startsWith('data:') && x.artFile === 'capas/' + x.id + '-' + hashStr(oldArt[x.id]) + '.txt') { x.art = oldArt[x.id]; delete x.artFile; } });
+      reindex(); save('songs', 'versions', 'lists', 'history', 'sync', 'settings');
+      SYNC.applying = false;
       const want = [];
-      for (const s of D.songs) {
-        const rs = remArt[s.id]; if (!rs) continue;
-        if (!s.art && oldArt[s.id] && oldArt[s.id].startsWith('data:') && ('capas/' + s.id + '-' + hashStr(oldArt[s.id]) + '.txt') === rs.artFile) s.art = oldArt[s.id];
-        if (!tree[rs.artFile]) continue;
-        if (!s.art || (s.art.startsWith('data:') && ('capas/' + s.id + '-' + hashStr(s.art) + '.txt') !== rs.artFile && (rs.updated || 0) > (s.updated || 0))) want.push({ s, file: rs.artFile });
-      }
+      for (const s of D.songs) if (!s.art && s.artFile && tree[s.artFile]) want.push({ s, file: s.artFile });
       let failed = [];
       if (want.length) { syncStep('covers', want.length); failed = await getCovers(want, tree); stat.local += want.length - failed.length; }
       // quem falhou mantém a referência à capa, para ela não sumir do GitHub
       const keep = new Set(failed.filter(s => !s.art).map(s => s.id));
-      D.songs.forEach(x => { if (keep.has(x.id)) x.artFile = remArt[x.id].artFile; else delete x.artFile; });
+      D.songs.forEach(x => { if (!keep.has(x.id)) delete x.artFile; });
       // capas novas daqui
       const ups = [];
       for (const s of D.songs) {
@@ -1857,21 +1917,25 @@ async function ghSyncNow(manual) {
         }
       }
       if (ups.length) { syncStep('up', ups.length); await putCovers(ups); }
-      const needPut = !catSha || stat.remote > 0 || ups.length > 0;
-      const text = serialize(0), sig = localSig(text);   // retrato do que vai para o GitHub (edições feitas depois disto sincronizam na próxima)
+      SYNC.applying = true; localDeletions(); SYNC.applying = false;   // apagado enquanto as capas iam e vinham
+      const needPut = !catSha || stat.remote > 0 || ups.length > 0 || SYNC.again;
+      SYNC.again = false;
+      const text = serialize(0), sig = localSig(text), sent = JSON.parse(text);   // retrato do que vai para o GitHub (edições feitas depois disto sincronizam na próxima)
       let newCat = catSha;
       if (needPut) {
         syncStep('send');
         try { const r = await ghPut('catalogo.json', text.replace('"at":0,', '"at":' + now() + ','), catSha, 'KaraTube · ' + devName()); newCat = r && r.content && r.content.sha; }
-        catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) { SYNC.applying = false; continue; } throw e; }
+        catch (e) { if ((e.status === 409 || e.status === 422) && attempt < 2) continue; throw e; }
       }
       D.sync.state = ref && newCat && devSha && !failed.length ? { repo: g.repo, etag: ref.etag, cat: newCat, dev: devSha, sig } : null;
-      markKnown(); D.sync.repo = g.repo; g.last = now(); g.err = ''; summary = stat.local ? 'Atualizado com ' + stat.local + (stat.local === 1 ? ' mudança' : ' mudanças') + ' do GitHub.' : 'Tudo em dia.';
+      SYNC.applying = true;
+      D.sync.base = baseOf(sent); if (needPut) markSent(sent); D.sync.repo = g.repo; g.last = now(); g.err = ''; summary = stat.local ? 'Atualizado com ' + stat.local + (stat.local === 1 ? ' mudança' : ' mudanças') + ' do GitHub.' : 'Tudo em dia.';
       SYNC.result = 'Concluído em ' + took() + (stat.local ? ' · ' + stat.local + (stat.local === 1 ? ' mudança recebida' : ' mudanças recebidas') : '') + (needPut ? ' · mudanças enviadas' : '') + (ups.length ? ' · ' + ups.length + (ups.length === 1 ? ' capa enviada' : ' capas enviadas') : '');
       if (recoded.length) { SYNC.note = summary = 'Código repetido com outro aparelho. Mudou aqui: ' + recoded.slice(0, 4).join('; ') + (recoded.length > 4 ? ' e mais ' + (recoded.length - 4) : '') + '.'; }
       if (failed.length) SYNC.note = (recoded.length ? SYNC.note + ' ' : '') + failed.length + (failed.length === 1 ? ' capa não baixou' : ' capas não baixaram') + '. Tento de novo na próxima sincronização.';
       D.queue = D.queue.filter(q => D.versions.some(v => v.code === q.code));
       reindex(); save('songs', 'versions', 'lists', 'history', 'queue', 'sync', 'settings');
+      SYNC.applying = false;
       if (stat.local) { ui.songSel = ui.songSel && X.song[ui.songSel] ? ui.songSel : null; }
       break;
     }
@@ -1889,7 +1953,10 @@ async function ghSyncNow(manual) {
       D.sync.state = null; ui.syncMsg = g.err; if (manual) toast(g.err, { ms: 5000 });
     }
     save('settings', 'sync');
-  } finally { clearInterval(SYNC.tick); SYNC.busy = false; SYNC.prog = null; SYNC.applying = false; render(); }
+  } finally {
+    clearInterval(SYNC.tick); SYNC.busy = false; SYNC.prog = null; SYNC.applying = false; render();
+    if (SYNC.again) { SYNC.again = false; syncSoon(3000); }   // mudou algo enquanto sincronizava
+  }
 }
 // lazy = mudança que pode esperar (música cantada): várias vão num envio só
 function syncSoon(ms, lazy) {
@@ -1900,6 +1967,7 @@ function syncSoon(ms, lazy) {
 function syncHook(keys) {
   if (SYNC.applying || !ghOn()) return;
   if (!keys.some(k => ['songs', 'versions', 'lists', 'history'].includes(k))) return;
+  if (SYNC.busy) { SYNC.again = true; return; }
   // cantada: grava histórico mas não mexe em listas (exclusões e importações mexem)
   if (keys.includes('history') && !keys.includes('lists')) syncSoon(SYNC.LAZY, true); else syncSoon(10000);
 }
@@ -3633,6 +3701,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(pref
 (async function init() {
   await loadState();
   ui.sort = D.settings.sort || 'code'; ui.dir = D.settings.dir || 'asc';
+  if (seedBase()) save('sync');
   setWide(); render(); window.APP_READY = true;
   if (!MGR && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { }); if (!MGR && /^https?:$/.test(location.protocol) && navigator.onLine) setTimeout(() => checkUpdate(true), 3000);
   setTimeout(() => ghSyncNow(false), 3500);

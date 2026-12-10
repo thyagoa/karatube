@@ -71,7 +71,7 @@ No Avanço automático e no Modo Festa, o app pede ao Android para a tela não a
 - **Quando acontece sozinha:** ao abrir o app e logo depois de uma edição. Depois de uma música cantada, espera 3 minutos para juntar várias num envio só.
 - **Botão Sync** (barra de baixo ou trilho): sincroniza na hora. Verde = em dia; vermelho = erro.
 - **Cartão nos Ajustes:** mostra o andamento (com a contagem das capas) e, se falhar, o erro, o passo em que parou, **Tentar de novo** e **Copiar detalhes**.
-- Se a mesma música for editada em dois aparelhos, vale a edição mais recente. Exclusões se propagam.
+- Se a mesma música for editada em dois aparelhos, o app junta **campo por campo**: a letra mudada num e o título mudado no outro ficam os dois. Só quando os dois mudam o **mesmo** campo vale o mais recente. **Cantei** soma a contagem dos aparelhos e não apaga edições. Exclusões se propagam.
 - Se dois aparelhos criarem versões da mesma música antes de sincronizar, as duas ficam: uma ganha um código novo e o app avisa.
 
 ## 6. Ajustes
