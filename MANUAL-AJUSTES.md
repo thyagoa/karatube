@@ -57,7 +57,7 @@ A instalação está no [Manual do Modo Festa](LEIA-ME-SALA.md). Aqui está o qu
 | **Pedidos por pessoa** | Dono | 1 a 5, ou **Sem limite** |
 | **Trocar código** | Dono | Todos saem e precisam do código novo; a fila continua |
 | **Encerrar sala** | Dono | Termina a festa |
-| **Sair da sala** | Todos | Só este aparelho sai |
+| **Sair da sala** | Todos | Só este aparelho sai. O dono volta como dono entrando de novo neste aparelho |
 
 Para trocar o endereço do Worker, **saia da sala** primeiro: o campo só aparece fora dela.
 

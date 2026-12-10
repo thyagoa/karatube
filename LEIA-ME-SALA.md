@@ -113,7 +113,9 @@ São aparelhos que acessam o mesmo repositório de dados que o dono (cada um pod
 2. **Ajustes › Modo Festa** › cole o endereço do Worker.
 3. Em *Entrar numa sala*, digite o código › **Entrar**.
 
-Entrar pelo link também serve, sem colar o endereço. Mas, para digitar só o código ou criar uma sala neste aparelho, o endereço precisa estar colado: o link não o guarda.
+Também dá para entrar pelo link, **desde que o endereço já esteja colado**. Sem ele, o aparelho entra como **convidado**: é a proteção contra link falso, porque moderador recebe e envia o catálogo.
+
+Se isso acontecer: saia da festa, cole o endereço e entre pelo código.
 
 ✅ **Deu certo se** o cartão disser **Moderador**.
 

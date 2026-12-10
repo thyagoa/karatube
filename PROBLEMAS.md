@@ -182,6 +182,7 @@ Código errado, festa encerrada, ou parada há 3 dias. Peça o link de novo.
 O link veio incompleto. Peça para o dono usar **Copiar link** ou **QR code**.
 
 ### O moderador entrou como convidado
+- Cole o endereço do Worker em **Ajustes › Modo Festa** **antes** de entrar. Pelo link, sem o endereço colado, o aparelho entra como convidado (proteção contra link falso).
 - O moderador precisa estar ligado ao **mesmo repositório de dados** que o dono.
 - O dono precisa ter a sincronização ligada **ao criar** a sala. Se apareceu "Não consegui criar a chave dos moderadores", arrume a sincronização e toque em **Trocar código**.
 
@@ -189,7 +190,10 @@ O link veio incompleto. Peça para o dono usar **Copiar link** ou **QR code**.
 Até a versão 1.32.1, entrar por link gravava o Worker **do amigo** por cima do seu. A partir da 1.32.2 isso não acontece mais, mas um endereço já trocado não volta sozinho: saia da sala, toque em **Trocar endereço** em *Modo Festa* e cole o seu.
 
 ### Perdi o comando da festa
-Os dados do aparelho do dono foram limpos. Crie uma sala nova; a antiga some sozinha.
+Se você só saiu da sala, entre de novo **no mesmo aparelho**, pelo código ou pelo link: o comando volta. Se os dados do aparelho foram limpos, crie uma sala nova; a antiga some sozinha.
+
+### "Não consegui gravar neste aparelho"
+O armazenamento falhou, em geral por falta de espaço. Libere espaço e deixe o app aberto: ele tenta de novo sozinho. Se continuar, sincronize ou salve um backup antes de fechar.
 
 ### Cantei e Não cantei estão apagados
 O Avanço automático está agindo (neste aparelho ou no do dono). O dono desliga a caixa no topo da Fila.

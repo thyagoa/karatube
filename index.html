@@ -287,7 +287,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.32.2",APP_BUILD=1796931036,MGR=false;
+const APP_VERSION="1.33.0",APP_BUILD=1796934607,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -299,6 +299,32 @@ const norm = s => String(s || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLo
 const pad = (n, l) => String(n).padStart(l, '0');
 const now = () => Date.now();
 const uid = () => Math.random().toString(36).slice(2, 9) + now().toString(36).slice(-4);
+/* ---- dados que vêm de fora (arquivo, repositório, sala) ----
+   Campos que vão para a tela sem escape (ids, códigos, números, situação do link, id do vídeo) só passam no formato certo.
+   Só mexe em campos que já existem, para um registro igual continuar igual na sincronização. */
+const okVid = v => typeof v === 'string' && /^[\w-]{11}$/.test(v) ? v : '';
+const SAFE_ID = /^[\w.:-]{1,64}$/, SONG_ID = /^\d{6}$/, VER_CODE = /^\d{6}-\d{2,3}$/;
+const inum = (v, max) => { v = Math.floor(Number(v)); return Number.isFinite(v) && v > 0 ? (max ? Math.min(max, v) : v) : 0; };
+const istr = v => typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '');
+const istrs = v => Array.isArray(v) ? v.map(istr).filter(Boolean) : [];
+function cleanRec(o, rules) { const c = Object.assign({}, o); Object.keys(rules).forEach(k => { if (c[k] !== undefined && c[k] !== null) c[k] = rules[k](c[k]); }); return c; }
+const textRules = keys => keys.split(' ').reduce((a, k) => (a[k] = istr, a), {});
+const SONG_RULES = Object.assign(textRules('title roman lang origin year lyric lyricRoman note art'), { singers: istrs, coverOf: v => SAFE_ID.test(v) ? String(v) : '', fav: v => !!v, created: inum, updated: inum, artFile: v => /^capas\/[\w.-]+\.txt$/.test(v) ? v : '' });
+const VER_RULES = Object.assign(textRules('url ytTitle channel key voice vtype script vnote'), { vid: okVid, tags: istrs, link: v => ['ok', 'broken'].includes(v) ? v : 'unverified', rating: v => inum(v, 5), sung: v => inum(v), lastSung: v => inum(v), created: inum, updated: inum });
+const isObj = o => !!o && typeof o === 'object';
+function cleanCatalog(j) {
+  const arr = v => Array.isArray(v) ? v.filter(isObj) : [];
+  if (j.kind === 'share') {   // arquivo para outra pessoa: as músicas vêm com "ref" no lugar do código
+    j.songs = arr(j.songs).filter(s => SAFE_ID.test(s.ref)).map(s => cleanRec(s, SONG_RULES));
+    j.versions = arr(j.versions).filter(v => SAFE_ID.test(v.song)).map(v => cleanRec(v, VER_RULES));
+    return j;
+  }
+  j.songs = arr(j.songs).filter(s => SONG_ID.test(s.id)).map(s => cleanRec(s, SONG_RULES));
+  j.versions = arr(j.versions).filter(v => VER_CODE.test(v.code) && SONG_ID.test(v.song)).map(v => cleanRec(v, VER_RULES));
+  j.lists = arr(j.lists).filter(l => SAFE_ID.test(l.id)).map(l => cleanRec(l, { name: istr, items: v => (Array.isArray(v) ? v : []).filter(c => VER_CODE.test(c)), updated: inum, created: inum }));
+  j.history = arr(j.history).filter(h => SAFE_ID.test(h.id) && VER_CODE.test(h.code)).map(h => cleanRec(h, { ts: inum, rating: v => inum(v, 5) }));
+  return j;
+}
 const fmtDay = ts => pad(new Date(ts).getDate(), 2) + '/' + pad(new Date(ts).getMonth() + 1, 2);
 const fmtTime = ts => pad(new Date(ts).getHours(), 2) + ':' + pad(new Date(ts).getMinutes(), 2);
 const fmtDate = ts => fmtDay(ts) + '/' + new Date(ts).getFullYear();
@@ -404,7 +430,7 @@ const store = {
   set(k, v) {
     if (storageMode === 'ls') { try { localStorage.setItem(LSP + k, JSON.stringify(v)); } catch (e) { storageMode = 'mem'; } return Promise.resolve(); }
     if (storageMode === 'mem') return Promise.resolve();
-    return new Promise((res, rej) => { const t = this.db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+    return new Promise((res, rej) => { const t = this.db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('gravação cancelada')); });
   }
 };
 async function loadState() {
@@ -423,12 +449,24 @@ async function loadState() {
 }
 const dirty = new Set(); let saveTimer = null;
 function save(...keys) { if (typeof syncHook === 'function') syncHook(keys); keys.forEach(k => dirty.add(k)); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 120); }
-async function flush() {
+/* Falha ao gravar no IndexedDB: tenta de novo (reabrindo o banco) e avisa. Nunca troca de armazenamento no meio:
+   ao reabrir, o app leria o banco antigo e a mudança sumiria. */
+let writing = Promise.resolve(), retryTimer = null, writeWarned = false;
+async function writeDirty() {
+  let failed = false;
   for (const k of Array.from(dirty)) {
-    try { await store.set(k, D[k]); } catch (e) { console.warn('falha ao salvar', k, e); if (storageMode === 'idb') { storageMode = 'ls'; try { await store.set(k, D[k]); } catch (e2) { storageMode = 'mem'; } } }
+    dirty.delete(k);   // o que mudar durante a gravação volta para a fila
+    try { await store.set(k, D[k]); }
+    catch (e) {
+      console.warn('falha ao salvar', k, e);
+      try { if (storageMode === 'idb') await store.open(); await store.set(k, D[k]); } catch (e2) { dirty.add(k); failed = true; }
+    }
   }
-  dirty.clear();
+  if (!failed) { writeWarned = false; return; }
+  if (!writeWarned && typeof toast === 'function') { writeWarned = true; toast('Não consegui gravar neste aparelho. Libere espaço e não feche o app: vou tentar de novo.', { ms: 8000 }); }
+  clearTimeout(retryTimer); retryTimer = setTimeout(flush, 5000);
 }
+function flush() { writing = writing.then(writeDirty, writeDirty); return writing; }
 window.addEventListener('pagehide', () => { if (dirty.size) flush(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty.size) flush(); });
 
@@ -659,8 +697,8 @@ function parseVid(u) {
   let m = u.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
   return m ? m[1] : '';
 }
-const thumbUrl = vid => `https://i.ytimg.com/vi/${vid}/mqdefault.jpg`;
-const watchUrl = vid => `https://www.youtube.com/watch?v=${vid}`;
+const thumbUrl = vid => `https://i.ytimg.com/vi/${encodeURIComponent(vid || '')}/mqdefault.jpg`;
+const watchUrl = vid => `https://www.youtube.com/watch?v=${encodeURIComponent(vid || '')}`;
 function openYT(code) {
   const v = X.ver[code]; if (!v || !v.vid) { toast('Esta versão não tem link do YouTube.'); return; }
   const web = watchUrl(v.vid);
@@ -1379,9 +1417,7 @@ function impLogText(log) {
 function parseBackup(text) {
   let j; try { j = JSON.parse(text); } catch (e) { throw new Error('Não consegui ler o arquivo. Ele é um backup do KaraTube?'); }
   if (!j || j.app !== 'karatube' || !Array.isArray(j.songs) || !Array.isArray(j.versions)) throw new Error('Este arquivo não parece um backup do KaraTube.');
-  if (j.kind === 'share') return j;
-  j.lists = Array.isArray(j.lists) ? j.lists : []; j.history = Array.isArray(j.history) ? j.history : [];
-  return j;
+  return cleanCatalog(j);
 }
 function stable(o) { return JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).sort().reduce((a, x) => (a[x] = v[x], a), {}) : v); }
 const strip = o => { const c = Object.assign({}, o); delete c.updated; return stable(c); };
@@ -1467,6 +1503,10 @@ function applyImport(plan) {
   });
   const have = new Set(D.history.map(h => h.id));
   plan.file.history.forEach(h => { const c = moved(h.code); if (c && !have.has(h.id)) D.history.push(Object.assign({}, h, { code: c })); });
+  // voltou algo que tinha sido apagado: vale como mudança de agora, senão a próxima sincronização apaga de novo
+  const tomb = (D.sync && D.sync.tomb) || {};
+  const revive = (k, list, idf) => list.forEach(x => { const d = tomb[k + ':' + idf(x)]; if (d && d >= (x.updated || 0)) x.updated = Math.max(t, d + 1); });
+  revive('s', D.songs, x => x.id); revive('v', D.versions, x => x.code); revive('l', D.lists, x => x.id);
   reindex(); save('songs', 'versions', 'lists', 'history', 'queue');
   return { added, changed };
 }
@@ -1779,7 +1819,7 @@ async function ghSyncNow(manual) {
       const ref = await ghRef('');   // antes de ler: o que for gravado depois disto aparece na próxima consulta
       const tree = await ghTree();
       let rem = { songs: [], versions: [], lists: [], history: [], tomb: {} }; const catSha = tree['catalogo.json'];
-      if (catSha) rem = JSON.parse(await ghBlob(catSha));
+      if (catSha) rem = Object.assign(rem, cleanCatalog(JSON.parse(await ghBlob(catSha))));
       // primeira conexão com músicas dos dois lados: quem escolhe é o usuário (juntar pelo código perderia músicas)
       if (!g.last && !g.chosen && D.sync.repo !== g.repo && (rem.songs || []).length && D.songs.length) throw Object.assign(new Error('choose'), { choose: true });
       let reg = { devices: [] }; const regSha = tree['dispositivos.json']; let devSha = regSha;
@@ -2013,7 +2053,7 @@ function visibleSongs() { return sortSongs(D.songs.filter(s => matchSong(s, ui.q
 function songCard(s, act, sel) {
   const v = bestVersion(s.id); const vs = X.vers[s.id] || [];
   const sung = vs.reduce((n, x) => n + (x.sung || 0), 0);
-  const org = [s.coverOf ? coverText(s) : '', s.origin].filter(Boolean).join(' · ');
+  const org = [s.coverOf ? coverText(s) : '', esc(s.origin)].filter(Boolean).join(' · ');
   return `<div class="scard ${sel ? 'sel' : ''}" role="button" tabindex="0" data-act="openSong" data-id="${s.id}">
     <div class="sbody">
       <div class="sthumb">${songThumb(s, v, 64, 28)}<span class="sungcnt" title="Vezes cantada (todas as versões)">♪×${sung}</span></div>
@@ -3625,7 +3665,7 @@ async function repoProbe(repo, token) {
   // um blob solto não muda nada no repositório, mas só é aceito de quem pode gravar (409 = repositório vazio)
   try { await gh('/git/blobs', { cfg, method: 'POST', body: { content: 'karatube', encoding: 'utf-8' } }); }
   catch (e) { if (e.status !== 409) throw e.status === 404 ? Object.assign(e, { status: 403 }) : e; }
-  const rem = tree['catalogo.json'] ? JSON.parse(await read(tree['catalogo.json'])) : {};
+  const rem = tree['catalogo.json'] ? cleanCatalog(JSON.parse(await read(tree['catalogo.json']))) : {};
   ['songs', 'versions', 'lists', 'history', 'langs'].forEach(k => { rem[k] = rem[k] || []; });
   rem.tomb = rem.tomb || {};
   let reg = { devices: [] };
@@ -3937,6 +3977,8 @@ const SALA = {
   wv: 0, oldTold: '', LIST_WAIT: 10000, createMsg: null, pend: {}, tvp: {}, results: null, gq: '', gTimer: null, reqs: [], reqSent: {},
   cfg() { return D.settings.sala || null; },
   url() { const c = D.settings.sala; return ((c && c.url) || D.settings.salaUrl || '').trim().replace(/\/+$/, ''); },
+  // o endereço veio de um link e não é o configurado neste aparelho: só dá para ser convidado
+  trusted() { const c = SALA.cfg(), n = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase(); return !c || !c.url || n(c.url) === n(D.settings.salaUrl); },
   name() { const n = (D.settings.salaName || '').trim(); if (n) return n; const dv = devInfo(); return dv && dv.name ? dv.name : 'Convidado'; },
   member() { return !!SALA.cfg(); },
   role() { const c = SALA.cfg(); return c ? c.role || 'guest' : ''; },
@@ -3988,8 +4030,7 @@ const SALA = {
     SALA.ws = ws;
     ws.onopen = async () => {
       const m = { t: 'hello', dev: TV.devId(), name: SALA.name() };
-      const mk = await SALA.modKey(); if (mk) m.mod = mk;
-      if (c.ownerKey) m.owner = c.ownerKey;
+      if (SALA.trusted()) { const mk = await SALA.modKey(); if (mk) m.mod = mk; if (c.ownerKey) m.owner = c.ownerKey; }
       if (SALA.createMsg) { Object.assign(m, SALA.createMsg); SALA.createMsg = null; }
       if (ws.readyState === 1) ws.send(JSON.stringify(m));
       clearInterval(SALA.hb); SALA.hb = setInterval(() => { try { if (ws.readyState === 1) ws.send('ping'); } catch (e) { } }, 25000);
@@ -4020,7 +4061,8 @@ const SALA = {
   },
   resume() { if (SALA.cfg() && SALA.url()) SALA.connect(); },
   leave(msg) {
-    const wasMod = SALA.role() === 'mod', prev = D.settings.salaPrev;
+    const wasMod = SALA.role() === 'mod', prev = D.settings.salaPrev, c0 = SALA.cfg();
+    if (c0 && c0.ownerKey) SALA.keepOwner(c0.code, c0.ownerKey);
     SALA.drop(); SALA.unwake(); delete D.settings.sala; SALA.queue = []; SALA.who = { owner: false, mods: 0, guests: 0, auto: false };
     SALA.g = SALA.gNew(); SALA.gReq = {}; SALA.stale = false; SALA.syncing = false; SALA.own = ''; SALA.theme = ''; SALA.reqs = []; SALA.reqSent = {}; ui.greq = null; ui.greqTab = 'new';
     // moderador: a fila de volta ao que era antes de entrar (a fila da sala não fica no aparelho dele)
@@ -4028,12 +4070,43 @@ const SALA = {
     delete D.settings.salaPrev;
     save('settings'); if (msg) toast(msg); render();
   },
+  // chaves das salas criadas aqui (as 5 últimas): sair não tira o comando do dono
+  keepOwner(code, key) { const o = Object.assign({}, D.settings.salaOwn || {}); delete o[code]; if (key) o[code] = key; Object.keys(o).slice(0, -5).forEach(k => delete o[k]); D.settings.salaOwn = o; save('settings'); },
+  enter(code, url) {
+    D.settings.sala = { code, role: 'guest', url: url || '' };
+    const key = (D.settings.salaOwn || {})[code]; if (key && SALA.trusted()) D.settings.sala.ownerKey = key;
+    save('settings'); SALA.connect(); render();
+    if (!SALA.trusted() && ghOn()) toast('Entrou como convidado. Para moderar: saia, cole o endereço do Worker em Ajustes › Modo Festa e entre pelo código.', { ms: 9000 });
+  },
   /* ---------- mensagens do servidor ---------- */
-  recv(m) {
-    const c = SALA.cfg();
+  // tudo o que chega do servidor vai para a tela: força tipos e formatos
+  clean(m) {
+    const T = (v, n) => istr(v).slice(0, n || 200), A = v => Array.isArray(v) ? v.filter(isObj) : [];
+    const code = v => VER_CODE.test(v) ? v : '', lk = v => ['ok', 'broken'].includes(v) ? v : 'unverified';
+    const ent = e => ({ q: T(e.q, 24), code: code(e.code), t: T(e.t), s: T(e.s), v: okVid(e.v), k: T(e.k, 12), o: T(e.o, 40), n: T(e.n, 80), by: T(e.by, 30), dev: T(e.dev, 64), role: T(e.role, 8), ts: inum(e.ts) });
+    const o = Object.assign({}, m);
+    ['wv', 'ixN', 'ixTs', 'ts', 'total', 'off', 'wait', 'n'].forEach(k => { if (k in o) o[k] = inum(o[k]); });
+    if ('limit' in o) o.limit = inum(o.limit, 9);
+    ['own', 'title', 'why', 'err', 'code', 'id', 'ly', 'lr', 'to'].forEach(k => { if (k in o) o[k] = T(o[k], 700); });
+    if ('queue' in o) o.queue = A(o.queue).map(ent).filter(e => e.code && e.q).slice(0, 300);
+    if (o.t === 'who') { o.mods = inum(o.mods); o.guests = inum(o.guests); o.owner = !!o.owner; o.auto = !!o.auto; }
+    if (o.t === 'ready') o.role = ['owner', 'mod'].includes(o.role) ? o.role : 'guest';
+    if (o.t === 'reqs') o.reqs = A(o.reqs).map(r => ({ r: T(r.r, 24), vid: okVid(r.vid), t: T(r.t), ch: T(r.ch, 80), st: ['p', 'd', 'x'].includes(r.st) ? r.st : 'p', code: code(r.code), cat: !!r.cat, ts: inum(r.ts), n: inum(r.n), why: T(r.why, 140), by: A(r.by).map(b => ({ name: T(b.name, 30), note: T(b.note, 90), ts: inum(b.ts) })) }));
+    if (o.t === 'list') {
+      o.items = A(o.items).map(x => ({ id: SONG_ID.test(x.id) ? x.id : '', t: T(x.t), s: T(x.s), l: T(x.l, 30), y: T(x.y, 12), og: T(x.og, 80), a: /^https?:/.test(x.a) ? T(x.a, 250) : '', hl: !!x.hl, v: okVid(x.v), g: istrs(x.g).slice(0, 10),
+        vs: A(x.vs).map(v => ({ c: code(v.c), v: okVid(v.v), k: T(v.k, 12), o: T(v.o, 40), n: T(v.n, 80), p: T(v.p, 40), h: T(v.h, 60), lk: lk(v.lk) })).filter(v => v.c) })).filter(x => x.id && x.vs.length);
+      if (isObj(o.fac)) { const f = {}; ['l', 'd', 'og', 'o', 'p', 'g'].forEach(k => f[k] = (Array.isArray(o.fac[k]) ? o.fac[k] : []).filter(Array.isArray).map(p => [T(p[0], 80), inum(p[1])])); o.fac = f; } else delete o.fac;
+    }
+    return o;
+  },
+  recv(raw) {
+    if (!isObj(raw)) return;
+    const c = SALA.cfg(), m = SALA.clean(raw);
     switch (m.t) {
       case 'ready': {
         if (!c) return;
+        if (!SALA.trusted() && m.role !== 'guest') m.role = 'guest';
+        if (c.role === 'mod' && m.role === 'guest' && Array.isArray(D.settings.salaPrev)) { D.queue = D.settings.salaPrev; delete D.settings.salaPrev; save('queue'); }
         SALA.st = 'on'; SALA.tries = 0; SALA.lastRx = Date.now(); c.role = m.role; c.was = true; SALA.queue = m.queue || []; SALA.cfgApply(m); SALA.ixTs = m.ixTs || 0; SALA.ixN = m.ixN || 0; SALA.gTs = SALA.ixTs; SALA.stale = false; SALA.wv = m.wv || 0;
         if (SALA.wv < SALA_WV && m.role !== 'guest' && SALA.oldTold !== c.code) { SALA.oldTold = c.code; toast('O Worker da sala está desatualizado. Veja Ajustes › Modo Festa.', { ms: 8000 }); }
         if (m.role !== 'owner') delete c.ownerKey; else { SALA.send({ t: 'cfg', theme: SALA.ownerTheme() }, true); AUTO.tell(); }
@@ -4069,20 +4142,20 @@ const SALA = {
         if (p && p.cb) p.cb(m); break;
       }
       case 'closed': {
-        const msg = m.why === 'idle' ? 'A sala foi encerrada por falta de uso.' : 'A sala foi encerrada.', g = SALA.guest();
-        SALA.leave(g ? null : msg); if (g) { ui.ended = { title: 'A festa acabou', msg }; render(); } break;
+        const msg = m.why === 'idle' ? 'A sala foi encerrada por falta de uso.' : 'A sala foi encerrada.', g = SALA.guest(), gone = c && c.code;
+        SALA.leave(g ? null : msg); if (gone) SALA.keepOwner(gone, ''); if (g) { ui.ended = { title: 'A festa acabou', msg }; render(); } break;
       }
       case 'err':
         if (m.code === 'nosala') {
           const g = SALA.guest(), was = !!(c && c.was);
           const msg = was ? 'A sala foi encerrada enquanto este aparelho estava sem conexão.' : 'Sala não encontrada. Confira o código.';
-          SALA.leave(g ? null : msg); if (g) { ui.ended = was ? { title: 'A festa acabou', msg } : { title: 'Sala não encontrada', msg: 'Confira o código e tente de novo.' }; render(); }
+          const gone = c && c.code; SALA.leave(g ? null : msg); if (gone) SALA.keepOwner(gone, ''); if (g) { ui.ended = was ? { title: 'A festa acabou', msg } : { title: 'Sala não encontrada', msg: 'Confira o código e tente de novo.' }; render(); }
         }
         else if (m.code === 'exists') { toast('Esse código já existe. Tente de novo.'); SALA.leave(); }
         else if (m.code === 'perm') toast('Você não tem permissão para isso nesta sala.');
         else if (m.code === 'big') toast('O catálogo é grande demais para a sala.');
         break;
-      case 'tv': SALA.doTV(m); break;
+      case 'tv': if (SALA.role() === 'owner') SALA.doTV(m); break;   // só o dono manda para a própria TV
       case 'tvres': { const p = SALA.tvp[m.id]; if (p) { delete SALA.tvp[m.id]; clearTimeout(p.t); m.ok ? p.ok() : p.no(m.err); } break; }
     }
   },
@@ -4342,7 +4415,7 @@ const SALA = {
     const nameF = `<p style="margin-top:10px;font-weight:700">Nome na sala</p><div class="field" style="margin-top:4px"><input id="salaname" data-change="salaName" value="${esc(D.settings.salaName || '')}" placeholder="${esc(SALA.name())}" maxlength="30" autocomplete="off"></div>`;
     if (!c) return `<div class="card">${head}
       <p>Modo Festa: uma fila só para todos os aparelhos, com convidados pedindo músicas pelo celular deles. Quem cria a sala é o dono; aparelhos que acessam o mesmo repositório de dados no GitHub entram como moderadores (cada um pode ter o seu token); os convidados entram só com o código. Precisa do Worker da sala (veja o LEIA-ME-SALA).</p>${urlF}${nameF}
-      <div style="margin-top:10px">${btn('Criar sala (sou o dono)', 'salaCreate', { cls: 'primary', style: 'width:100%' })}</div>
+      <div style="margin-top:10px">${btn(SALA.creating ? 'Criando…' : 'Criar sala (sou o dono)', 'salaCreate', { cls: 'primary', style: 'width:100%', dis: !!SALA.creating })}</div>
       <p style="margin-top:12px;font-weight:700">Entrar numa sala</p><div class="fx g8" style="margin-top:4px"><div class="field fx1"><input id="salacode" data-enter="salaJoin" placeholder="Código da sala" autocapitalize="characters" autocomplete="off" spellcheck="false" style="font-family:'JetBrains Mono',monospace;font-size:16px;letter-spacing:.06em"></div>${btn('Entrar', 'salaJoin', { style: 'height:48px' })}</div></div>`;
     const n = (SALA.who.owner ? 1 : 0) + SALA.who.mods + SALA.who.guests; const own = SALA.role() === 'owner';
     return `<div class="card">${head}
@@ -4368,9 +4441,10 @@ function qSet(arr) { if (salaShared()) return SALA.setq(arr); D.queue = arr; sav
 Object.assign(ACT, {
   salaCreate() {
     if (!SALA.url()) { toast('Cole primeiro o endereço do Worker da sala.'); return; }
-    if (SALA.member()) return;
+    if (SALA.member() || SALA.creating) return;   // criar demora (GitHub): um segundo toque não cria outra
+    SALA.creating = true; render();
     (async () => {
-      const code = SALA.newCode(), ownerKey = SALA.newKey(); const mod = await SALA.modKey(true);
+      const code = SALA.newCode(), ownerKey = SALA.newKey(); const mod = await SALA.modKey(true); SALA.creating = false;
       if (ghOn() && !mod) toast('Não consegui criar a chave dos moderadores (GitHub). A sala começa sem moderadores.', { ms: 6000 });
       const queue = D.queue.map(e => Object.assign({ q: e.q, code: e.code }, SALA.snapOf(e.code) || {})).filter(e => e.t);
       D.settings.sala = { code, role: 'owner', ownerKey, synced: true };
@@ -4379,31 +4453,36 @@ Object.assign(ACT, {
     })();
   },
   salaJoin() {
+    if (SALA.creating) return;
     const e = $('#salacode'); const code = (e ? e.value : '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length < 8) { toast('O código da sala tem 8 a 16 letras e números.'); return; }
     if (!SALA.url()) { toast('Cole primeiro o endereço do Worker da sala.'); return; }
-    D.settings.sala = { code, role: 'guest' }; save('settings'); SALA.connect(); render();
+    SALA.enter(code, '');
   },
   joinGo() {
     const j = ui.join; if (!j) return; const n = $('#joinname'); const name = (n ? n.value : j.name).trim();
     if (!name) { toast('Digite o seu nome.'); return; }
     D.settings.salaName = name;
     // o endereço que veio no link vale só para esta sala: nunca mexe no Worker configurado neste aparelho
-    D.settings.sala = { code: j.code, role: 'guest', url: j.url || '' }; ui.join = null; save('settings'); SALA.connect(); render();
+    ui.join = null; SALA.enter(j.code, j.url);
   },
   joinNo() { ui.join = null; render(); },
-  salaLeave() { if (SALA.shared() ? confirm('Sair da sala? A fila de agora fica como cópia neste aparelho.') : true) SALA.leave('Você saiu da sala.'); },
+  salaLeave() {
+    const msg = SALA.role() === 'owner' ? 'Sair da sala? Você é o dono: fora dela, a TV não recebe os pedidos e o Avanço automático para. Para voltar como dono, entre neste aparelho com o código ' + SALA.cfg().code + '.' : 'Sair da sala? A fila de agora fica como cópia neste aparelho.';
+    if (SALA.shared() ? confirm(msg) : true) SALA.leave('Você saiu da sala.');
+  },
   salaClose() {
     if (!confirm('Encerrar a sala? Todos saem e o código deixa de valer. A fila fica como cópia neste aparelho.')) return;
     SALA.send({ t: 'close' });
   },
   salaNewCode() {
-    if (!confirm('Trocar o código? Todos que estão na sala saem e precisam do código novo.')) return;
+    if (SALA.creating || !confirm('Trocar o código? Todos que estão na sala saem e precisam do código novo.')) return;
+    SALA.creating = true;
     const c = SALA.cfg(); const queue = SALA.queue.slice();
     SALA.send({ t: 'close' }, true);
     SALA.drop(); const code = SALA.newCode();
     (async () => {
-      const mod = await SALA.modKey(true);
+      const mod = await SALA.modKey(true); SALA.creating = false;
       D.settings.sala = { code, role: 'owner', ownerKey: c.ownerKey, synced: true };
       SALA.createMsg = { create: true, owner: c.ownerKey, mod, queue, search: SALA.search, browse: SALA.browse, limit: SALA.limit }; save('settings'); SALA.connect(); render();
       toast('Código novo: ' + code);
@@ -4433,7 +4512,7 @@ function salaInit() {
     const code = m[1].toUpperCase(); let url = ''; try { url = decodeURIComponent(m[2] || ''); } catch (e) { }
     const cur = SALA.cfg();
     if (!cur || cur.code !== code) {
-      if (cur && !confirm('Você já está na sala ' + cur.code + '. Sair e entrar na ' + code + '?')) { SALA.resume(); return; }
+      if (cur && !confirm('Você já está na sala ' + cur.code + '. Sair e entrar na ' + code + '?' + (cur.ownerKey ? ' Você é o dono da ' + cur.code + ': para voltar como dono, entre neste aparelho com esse código.' : ''))) { SALA.resume(); return; }
       if (cur) SALA.leave();
       if (/^https:\/\//i.test(url) || /^http:\/\/localhost/i.test(url)) ui.join = { code, url: url.replace(/\/+$/, ''), name: D.settings.salaName || (devInfo() && devInfo().name) || '' };
       else if (SALA.url()) ui.join = { code, url: '', name: D.settings.salaName || '' };
