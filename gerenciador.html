@@ -285,7 +285,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.32.1",APP_BUILD=1796742322,MGR=true;
+const APP_VERSION="1.32.2",APP_BUILD=1796931036,MGR=true;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -3934,7 +3934,7 @@ const SALA = {
   ws: null, st: 'off', queue: [], search: true, browse: false, limit: 3, own: '', theme: '', stale: false, syncing: false, gTs: 0, lastRx: 0, gReq: {}, g: { q: '', sort: 't', f: { l: [], d: [], og: '', o: '', p: '', g: [] }, openId: null, cache: {}, fac: null, ly: {} }, who: { owner: false, mods: 0, guests: 0 }, ixTs: 0, ixN: 0, tries: 0, timer: null, hb: null,
   wv: 0, oldTold: '', LIST_WAIT: 10000, createMsg: null, pend: {}, tvp: {}, results: null, gq: '', gTimer: null, reqs: [], reqSent: {},
   cfg() { return D.settings.sala || null; },
-  url() { return (D.settings.salaUrl || '').trim().replace(/\/+$/, ''); },
+  url() { const c = D.settings.sala; return ((c && c.url) || D.settings.salaUrl || '').trim().replace(/\/+$/, ''); },
   name() { const n = (D.settings.salaName || '').trim(); if (n) return n; const dv = devInfo(); return dv && dv.name ? dv.name : 'Convidado'; },
   member() { return !!SALA.cfg(); },
   role() { const c = SALA.cfg(); return c ? c.role || 'guest' : ''; },
@@ -4339,7 +4339,7 @@ const SALA = {
     const urlF = addrField('sala');
     const nameF = `<p style="margin-top:10px;font-weight:700">Nome na sala</p><div class="field" style="margin-top:4px"><input id="salaname" data-change="salaName" value="${esc(D.settings.salaName || '')}" placeholder="${esc(SALA.name())}" maxlength="30" autocomplete="off"></div>`;
     if (!c) return `<div class="card">${head}
-      <p>Modo Festa: uma fila só para todos os aparelhos, com convidados pedindo músicas pelo celular deles. Quem cria a sala é o dono; aparelhos com o mesmo token do GitHub entram como moderadores; os convidados entram só com o código. Precisa do Worker da sala (veja o LEIA-ME-SALA).</p>${urlF}${nameF}
+      <p>Modo Festa: uma fila só para todos os aparelhos, com convidados pedindo músicas pelo celular deles. Quem cria a sala é o dono; aparelhos que acessam o mesmo repositório de dados no GitHub entram como moderadores (cada um pode ter o seu token); os convidados entram só com o código. Precisa do Worker da sala (veja o LEIA-ME-SALA).</p>${urlF}${nameF}
       <div style="margin-top:10px">${btn('Criar sala (sou o dono)', 'salaCreate', { cls: 'primary', style: 'width:100%' })}</div>
       <p style="margin-top:12px;font-weight:700">Entrar numa sala</p><div class="fx g8" style="margin-top:4px"><div class="field fx1"><input id="salacode" data-enter="salaJoin" placeholder="Código da sala" autocapitalize="characters" autocomplete="off" spellcheck="false" style="font-family:'JetBrains Mono',monospace;font-size:16px;letter-spacing:.06em"></div>${btn('Entrar', 'salaJoin', { style: 'height:48px' })}</div></div>`;
     const n = (SALA.who.owner ? 1 : 0) + SALA.who.mods + SALA.who.guests; const own = SALA.role() === 'owner';
@@ -4347,6 +4347,7 @@ const SALA = {
       <div class="mono" style="font-size:26px;font-weight:800;letter-spacing:.1em;margin-top:10px">${esc(c.code)}</div>
       <div class="muted" style="font-size:12px;margin-top:2px">${SALA.st === 'on' ? n + (n === 1 ? ' aparelho conectado' : ' aparelhos conectados') + (SALA.who.owner ? '' : ' · dono offline (sem TV)') : 'Sem conexão com a sala.'}${SALA.shared() ? ' · catálogo na sala: ' + SALA.ixN + ' versões' : ''}</div>
       ${SALA.outdated() ? `<div class="banner" id="wold" style="margin:10px 0 0;border-left-color:#E08A00;font-size:13px"><b>Worker da sala desatualizado.</b> Parte da festa pode não funcionar. Quem instalou pelo GitHub: no fork, <b>Sync fork › Update branch</b>. Pelo computador: publique o <span class="mono">worker-sala.js</span> de novo.</div>` : ''}
+      ${c.url && c.url !== (D.settings.salaUrl || '') ? `<div class="hint" id="wother" style="margin-top:6px">Esta sala usa o Worker de quem convidou (${esc(c.url)}). O endereço configurado neste aparelho não mudou.</div>` : ''}
       ${nameF}
       <div class="fx g8" style="margin-top:10px;flex-wrap:wrap">${btn('Copiar link', 'salaCopy', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' })}${btn('Compartilhar', 'salaShare', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' })}${btn('QR code', 'salaQr', { cls: 'fx1', style: 'flex:1 1 auto;padding:0 12px' })}</div>
       ${ui.salaQr ? `<div class="qrbox" style="margin-top:10px;text-align:center"><div style="display:inline-block;border-radius:12px;overflow:hidden;background:#fff;line-height:0">${QR.svg(SALA.link(), 232) || ''}</div><div class="muted" style="font-size:12px;margin-top:6px">Aponte a câmera do outro aparelho para entrar na sala.</div></div>` : ''}
@@ -4384,8 +4385,9 @@ Object.assign(ACT, {
   joinGo() {
     const j = ui.join; if (!j) return; const n = $('#joinname'); const name = (n ? n.value : j.name).trim();
     if (!name) { toast('Digite o seu nome.'); return; }
-    D.settings.salaName = name; if (j.url) D.settings.salaUrl = j.url;
-    D.settings.sala = { code: j.code, role: 'guest' }; ui.join = null; save('settings'); SALA.connect(); render();
+    D.settings.salaName = name;
+    // o endereço que veio no link vale só para esta sala: nunca mexe no Worker configurado neste aparelho
+    D.settings.sala = { code: j.code, role: 'guest', url: j.url || '' }; ui.join = null; save('settings'); SALA.connect(); render();
   },
   joinNo() { ui.join = null; render(); },
   salaLeave() { if (SALA.shared() ? confirm('Sair da sala? A fila de agora fica como cópia neste aparelho.') : true) SALA.leave('Você saiu da sala.'); },

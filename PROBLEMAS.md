@@ -186,7 +186,7 @@ O link veio incompleto. Peça para o dono usar **Copiar link** ou **QR code**.
 - O dono precisa ter a sincronização ligada **ao criar** a sala. Se apareceu "Não consegui criar a chave dos moderadores", arrume a sincronização e toque em **Trocar código**.
 
 ### Depois de entrar na festa de um amigo, a minha não funciona
-Ao entrar por link, o app passa a usar o Worker **do amigo**. Saia da sala, toque em **Trocar endereço** em *Modo Festa* e cole o seu.
+Até a versão 1.32.1, entrar por link gravava o Worker **do amigo** por cima do seu. A partir da 1.32.2 isso não acontece mais, mas um endereço já trocado não volta sozinho: saia da sala, toque em **Trocar endereço** em *Modo Festa* e cole o seu.
 
 ### Perdi o comando da festa
 Os dados do aparelho do dono foram limpos. Crie uma sala nova; a antiga some sozinha.

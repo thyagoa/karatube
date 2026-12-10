@@ -61,6 +61,8 @@ A instalação está no [Manual do Modo Festa](LEIA-ME-SALA.md). Aqui está o qu
 
 Para trocar o endereço do Worker, **saia da sala** primeiro: o campo só aparece fora dela.
 
+Entrar na festa de outra pessoa pelo link **não muda** o seu endereço: o dela vale só enquanto você estiver na sala.
+
 ## Backup (só para você)
 
 Cópia completa: músicas, versões, listas, histórico, notas e quantas vezes cantou. A linha pequena mostra a data do último backup e o tamanho do catálogo.

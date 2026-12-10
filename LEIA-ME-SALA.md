@@ -93,6 +93,8 @@ Use **Copiar link**, **Compartilhar** ou **QR code**. O convidado abre, digita o
 
 Mande o **link** (ou o QR code): ele já leva o endereço do Worker. Só o código não basta para quem nunca configurou nada.
 
+O endereço que vem no link vale **só para aquela festa**. Se o convidado já tem um Worker configurado, ele **não é trocado**.
+
 ## 4. Opções do dono
 
 - **Convidados podem pesquisar:** mostra a busca (título, cantor ou código).
@@ -110,6 +112,8 @@ São aparelhos que acessam o mesmo repositório de dados que o dono (cada um pod
 1. No aparelho, ligue a sincronização com o **mesmo** repositório de dados.
 2. **Ajustes › Modo Festa** › cole o endereço do Worker.
 3. Em *Entrar numa sala*, digite o código › **Entrar**.
+
+Entrar pelo link também serve, sem colar o endereço. Mas, para digitar só o código ou criar uma sala neste aparelho, o endereço precisa estar colado: o link não o guarda.
 
 ✅ **Deu certo se** o cartão disser **Moderador**.
 
