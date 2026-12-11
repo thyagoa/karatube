@@ -285,7 +285,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.35.0",APP_BUILD=1796939459,MGR=true;
+const APP_VERSION="1.36.0",APP_BUILD=1797028516,MGR=true;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -3704,8 +3704,51 @@ window.addEventListener('popstate', () => {
 window.addEventListener('resize', () => { if (setWide()) render(); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
+/* ---------- uma janela só ----------
+   Cada janela guarda uma cópia dos dados na memória e grava tudo no aparelho: com duas abertas, a mais antiga apagaria o que
+   a outra mudou. Só a janela que tem a trava (Web Locks) carrega e grava. A outra mostra um aviso e só carrega os dados
+   depois de assumir, quando a primeira já gravou tudo. */
+const WIN = { key: 'karatube-janela-' + (MGR ? 'gerenciador' : 'app'), hold: null, ch: null };
+function winHold() {   // pede a trava e a segura até soltar; devolve quando conseguiu (ou 'cheia' se já estava com outra janela)
+  return new Promise(resolve => {
+    const opt = WIN.steal ? { steal: true } : WIN.wait ? {} : { ifAvailable: true };
+    navigator.locks.request(WIN.key, opt, lock => {
+      if (!lock) { resolve(false); return null; }
+      resolve(true); return new Promise(rel => { WIN.hold = rel; });
+    }).catch(() => { if (WIN.got) winLost(); });   // outra janela tomou a trava à força
+  });
+}
+async function winLost() {   // esta janela perdeu a vez: grava o que falta, mostra o aviso e recarrega parada
+  if (WIN.lost) return; WIN.lost = true;
+  try { await flush(); } catch (e) { }
+  try { if (WIN.hold) WIN.hold(); } catch (e) { }
+  winScreen('Esta janela foi pausada porque o KaraTube foi aberto em outra. Seus dados foram gravados.');
+  setTimeout(() => location.reload(), 1500);
+}
+function winScreen(msg, button) {
+  document.body.innerHTML = `<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#fff);color:var(--text,#111);font-family:system-ui,sans-serif"><div style="max-width:420px;text-align:center"><div style="font-size:22px;font-weight:800;margin-bottom:10px">KaraTube já está aberto em outra janela</div><div style="font-size:15px;line-height:1.5;opacity:.8;margin-bottom:18px">${msg}</div>${button ? '<button id="wintake" style="min-height:48px;padding:0 22px;border:0;border-radius:24px;background:#D01F66;color:#fff;font-size:16px;font-weight:700">Usar esta janela</button><div style="font-size:13px;opacity:.65;margin-top:14px">Ou feche esta janela.</div>' : ''}</div></div>`;
+  const b = document.getElementById('wintake'); if (b) b.onclick = winTake;
+}
+async function winTake() {
+  const b = document.getElementById('wintake'); if (b) { b.disabled = true; b.textContent = 'Passando para esta janela…'; }
+  try { WIN.ch.postMessage('assumir'); } catch (e) { }
+  WIN.wait = true; WIN.steal = false;
+  const slow = setTimeout(() => { WIN.steal = true; WIN.wait = false; winHold().then(() => location.reload()); }, 4000);   // a outra janela não respondeu (congelada): toma a vez
+  const first = await winHold(); clearTimeout(slow); if (first) { WIN.got = true; location.reload(); }
+}
+async function winClaim() {
+  try {
+    if (!navigator.locks || !navigator.locks.request || !window.isSecureContext) return true;
+    WIN.ch = new BroadcastChannel(WIN.key);
+    if (await winHold()) { WIN.got = true; WIN.ch.onmessage = e => { if (e.data === 'assumir') winLost(); }; return true; }
+    winScreen('Para não perder dados, use uma janela só: feche esta ou passe o uso para ela.', true);
+    return false;
+  } catch (e) { return true; }   // navegador sem suporte: segue como antes
+}
+
 /* ---------- início ---------- */
 (async function init() {
+  if (!(await winClaim())) return;
   await loadState();
   ui.sort = D.settings.sort || 'code'; ui.dir = D.settings.dir || 'asc';
   if (seedBase()) save('sync');

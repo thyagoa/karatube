@@ -192,6 +192,9 @@ Até a versão 1.32.1, entrar por link gravava o Worker **do amigo** por cima do
 ### Perdi o comando da festa
 Se você só saiu da sala, entre de novo **no mesmo aparelho**, pelo código ou pelo link: o comando volta. Se os dados do aparelho foram limpos, crie uma sala nova; a antiga some sozinha.
 
+### "KaraTube já está aberto em outra janela"
+O app só deixa uma janela por vez, para uma não apagar o que a outra mudou (acontece com o app instalado e uma aba do Chrome abertos juntos, ou duas janelas no DeX). Toque em **Usar esta janela**: a outra grava o que tinha e fica pausada. Ou feche esta.
+
 ### "Não consegui gravar neste aparelho"
 O armazenamento falhou, em geral por falta de espaço. Libere espaço e deixe o app aberto: ele tenta de novo sozinho. Se continuar, sincronize ou salve um backup antes de fechar.
 
