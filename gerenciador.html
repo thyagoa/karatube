@@ -285,7 +285,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.34.0",APP_BUILD=1796935600,MGR=true;
+const APP_VERSION="1.35.0",APP_BUILD=1796939459,MGR=true;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -589,7 +589,14 @@ function matchFor(d) {
   if (yt) { titles.push(yt); yt.split(/\s+[-–—|\/／]\s+/).forEach(p => { if (p.trim()) titles.push(p.trim()); }); }
   return matchSongs({ titles, singers: [d.singer].concat(d.aliases || []) });
 }
-const songOf = v => X.song[v.song];
+const songOf = v => v.ghost || X.song[v.song];
+// música da fila da sala que este aparelho não tem no catálogo: monta o mínimo com o que veio da sala
+function entryVer(e) {
+  if (!e) return null; const v = X.ver[e.code]; if (v) return v;
+  if (!salaShared() || !e.t) return null;
+  const id = e.code.slice(0, 6);
+  return { code: e.code, song: id, vid: e.v || '', url: e.v ? 'https://youtu.be/' + e.v : '', key: e.k || '', voice: e.o || '', vnote: e.n || '', link: 'unverified', rating: 0, ghost: { id, title: e.t, singers: e.s ? [e.s] : [] } };
+}
 const bestVersion = songId => { const vs = X.vers[songId] || []; return vs.find(v => v.link === 'ok') || vs.find(v => v.link !== 'broken') || vs[0]; };
 const songSungTotal = s => (X.vers[s.id] || []).reduce((a, v) => a + (v.sung || 0), 0);
 const songLastSung = s => (X.vers[s.id] || []).reduce((a, v) => Math.max(a, v.lastSung || 0), 0);
@@ -669,7 +676,7 @@ function qAdd(code, toFront) {
   if (toFront && D.queue.length) D.queue.splice(1, 0, e); else D.queue.push(e);
   save('queue');
 }
-function qCurrent() { return D.queue[0] ? X.ver[D.queue[0].code] : null; }
+function qCurrent() { return entryVer(D.queue[0]); }
 function sung() {
   const e = D.queue[0]; if (!e) return null;
   if (salaShared() && !SALA.live()) { toast('Sem conexão com a sala. Tentando reconectar…'); return null; }
@@ -681,8 +688,9 @@ function sung() {
     const s = songOf(v); if (s) s.updated = now();
     save('versions', 'history', 'songs');
   }
-  if (salaShared()) { if (!SALA.done(e, true)) return v; } else { D.queue.shift(); save('queue'); }
-  return v;
+  const out = v || entryVer(e);
+  if (salaShared()) { if (!SALA.done(e, true)) return out; } else { D.queue.shift(); save('queue'); }
+  return out;
 }
 function skipCurrent() { const e = D.queue[0]; if (!e) return null; if (salaShared()) { SALA.done(e, false); return e; } D.queue.shift(); save('queue'); return e; }
 function markBroken(code, on) { const v = X.ver[code]; if (!v) return; v.link = on ? 'broken' : 'unverified'; v.updated = now(); save('versions'); }
@@ -698,7 +706,7 @@ function parseVid(u) {
 const thumbUrl = vid => `https://i.ytimg.com/vi/${encodeURIComponent(vid || '')}/mqdefault.jpg`;
 const watchUrl = vid => `https://www.youtube.com/watch?v=${encodeURIComponent(vid || '')}`;
 function openYT(code) {
-  const v = X.ver[code]; if (!v || !v.vid) { toast('Esta versão não tem link do YouTube.'); return; }
+  const v = X.ver[code] || entryVer(D.queue.find(e => e.code === code)); if (!v || !v.vid) { toast('Esta versão não tem link do YouTube.'); return; }
   const web = watchUrl(v.vid);
   if (/Android/i.test(navigator.userAgent)) {
     location.href = 'intent://www.youtube.com/watch?v=' + v.vid + '#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
@@ -2253,19 +2261,19 @@ function queueFull(noHead) {
   if (!cur) return h + `<div class="empty"><div class="big" style="width:88px;height:88px;border-radius:44px">${ic('queue', 40, 1.6)}</div><h3 style="font-size:18px">Fila vazia</h3><p>Toque no ícone de fila de uma música para adicionar aqui.</p></div>`;
   const s = songOf(cur);
   h += `<div class="scroll pad" data-sk="queue" style="padding-top:8px;padding-bottom:12px">
-   <div class="nowcard"${AUTO.locked() ? ' style="border:2px solid var(--accent)"' : ''}><div class="fx ac"><div class="k fx1">AGORA${AUTO.locked() ? ' · AVANÇO AUTOMÁTICO' : ''}</div><button class="ib" style="width:36px;height:36px;color:${s.fav ? 'var(--star)' : 'var(--muted)'}" data-act="fav" data-id="${s.id}" aria-label="Favoritar">${s.fav ? starFill(24) : ic('star', 24)}</button></div>
+   <div class="nowcard"${AUTO.locked() ? ' style="border:2px solid var(--accent)"' : ''}><div class="fx ac"><div class="k fx1">AGORA${AUTO.locked() ? ' · AVANÇO AUTOMÁTICO' : ''}</div>${cur.ghost ? '' : `<button class="ib" style="width:36px;height:36px;color:${s.fav ? 'var(--star)' : 'var(--muted)'}" data-act="fav" data-id="${s.id}" aria-label="Favoritar">${s.fav ? starFill(24) : ic('star', 24)}</button>`}</div>
     <div class="fx g12" style="margin-top:8px">${vthumb(s, cur, 112, 63, 10)}<div class="fx1"><div class="jp" style="font-size:16px;font-weight:700;line-height:1.25">${esc(s.title)}</div><div class="mono muted" style="font-size:12px;margin-top:2px">${esc((s.singers || [])[0] || '')} · ${cur.code}</div>${D.queue[0].by ? `<div class="muted" style="font-size:12px">pedido por ${esc(D.queue[0].by)}</div>` : ''}
-      <div class="fx ac g6" style="margin-top:4px"><span class="dot ${cur.link || 'unverified'}"></span><span class="muted" style="font-size:12px">${linkLabel(cur.link)}</span></div></div></div>
+      ${cur.ghost ? '<div class="muted" style="font-size:12px;margin-top:4px">Não está no catálogo deste aparelho. Sincronize para ver os detalhes.</div>' : `<div class="fx ac g6" style="margin-top:4px"><span class="dot ${cur.link || 'unverified'}"></span><span class="muted" style="font-size:12px">${linkLabel(cur.link)}</span></div>`}</div></div>
     ${[cur.key && 'Tom ' + cur.key, cur.voice].filter(Boolean).length ? `<div class="chips" style="gap:6px;margin-top:8px">${[cur.key && 'Tom ' + cur.key, cur.voice].filter(Boolean).map(m => `<span class="mini">${esc(m)}</span>`).join('')}</div>` : ''}
     <div class="fx g8" style="margin-top:12px">${btn('Abrir no YouTube', 'openYT', { cls: 'primary grow lg', icon: 'play', d: { code: cur.code } })}${ib('tv', 'tv', 'Enviar para a TV', { cls: 'bd', s: 22 })}</div>
-    ${AUTO.locked() ? `<div style="margin-top:10px;font-size:13px;color:var(--accent);font-weight:700">Passa sozinho quando o vídeo acabar. ${AUTO.active() ? 'Dê a nota agora, se quiser.' : 'Quem controla é o aparelho do dono.'}</div>` : ''}${AUTO.locked() && !AUTO.active() ? '' : `<div class="fx col ac" style="margin-top:6px"><div class="muted" style="font-size:11px;font-weight:700">Nota (opcional)</div>${ratingBtns()}</div>`}
-    <button class="btn text" style="width:100%;color:${cur.link === 'broken' ? 'var(--danger)' : 'var(--muted)'}" data-act="broken">${ic('warn', 18)}${cur.link === 'broken' ? 'Link marcado como quebrado · desfazer' : 'Link quebrado (continua na fila)'}</button>
+    ${AUTO.locked() ? `<div style="margin-top:10px;font-size:13px;color:var(--accent);font-weight:700">Passa sozinho quando o vídeo acabar. ${AUTO.active() ? 'Dê a nota agora, se quiser.' : 'Quem controla é o aparelho do dono.'}</div>` : ''}${cur.ghost || (AUTO.locked() && !AUTO.active()) ? '' : `<div class="fx col ac" style="margin-top:6px"><div class="muted" style="font-size:11px;font-weight:700">Nota (opcional)</div>${ratingBtns()}</div>`}
+    ${cur.ghost ? '' : `<button class="btn text" style="width:100%;color:${cur.link === 'broken' ? 'var(--danger)' : 'var(--muted)'}" data-act="broken">${ic('warn', 18)}${cur.link === 'broken' ? 'Link marcado como quebrado · desfazer' : 'Link quebrado (continua na fila)'}</button>`}
     <div class="fx g8" style="margin-top:6px">${btn('Cantei', 'sung', { cls: 'ok grow lg', icon: 'check', dis: AUTO.locked() })}${btn('Não cantei', 'skip', { cls: 'grow lg', icon: 'close', dis: AUTO.locked() })}</div>
    </div>`;
   const rest = D.queue.slice(1);
   h += `<div class="muted" style="font-size:12px;font-weight:700;margin:16px 0 8px">PRÓXIMAS${rest.length ? '' : ' · nenhuma'}</div>`;
   h += rest.map((e, i) => {
-    const v = X.ver[e.code]; if (!v) return ''; const so = songOf(v);
+    const v = entryVer(e); if (!v) return ''; const so = songOf(v);
     return `<div class="qrow">${thumbHtml(so, v, 40, 18, 8)}<div class="fx1"><div class="ell jp" style="font-size:14px;font-weight:700">${esc(so.title)}</div><div class="ell mono muted" style="font-size:12px">${esc((so.singers || [])[0] || '')} · ${v.code}${e.by ? ' · ' + esc(e.by) : ''}</div></div>
       ${i > 0 ? ib('up', 'qUp', 'Tocar a seguir', { s: 20, d: { q: e.q } }) : ''}${ib('close', 'qRm', 'Tirar da fila', { s: 20, d: { q: e.q } })}</div>`;
   }).join('');
@@ -3331,7 +3339,7 @@ const ACT = {
   rate(d) { const n = parseInt(d.n, 10); ui.nowRating = ui.nowRating === n ? 0 : n; render(); },
   qUp(d) { if (salaShared()) { SALA.up(d.q); return; } const i = D.queue.findIndex(e => e.q === d.q); if (i > 1) { const [e] = D.queue.splice(i, 1); D.queue.splice(1, 0, e); save('queue'); render(); } },
   qRm(d) { if (salaShared()) { SALA.rm(d.q); return; } D.queue = D.queue.filter(e => e.q !== d.q); save('queue'); render(); },
-  qClear() { const sn = clone(D.queue); if (!qSet([])) return; ui.nowKey = null; render(); toast('Fila limpa', { action: 'Desfazer', onAction: () => { qSet(sn); ui.nowKey = null; render(); } }); },
+  qClear() { const sn = clone(D.queue); if (!qSet([])) return; ui.nowKey = null; render(); toast('Fila limpa', { action: 'Desfazer', onAction: () => { qSet(sn, []); ui.nowKey = null; render(); } }); },
   qToList() { openSheet({ type: 'newList', name: '', from: 'queue' }); },
   openYT(d) { openYT(d.code); },
   async tv(d) {
@@ -3344,8 +3352,9 @@ const ACT = {
       if (!(d && d.code) || (D.queue[0] && D.queue[0].code === d.code)) { toast('Enviado para ' + name + '.'); return; }
       // enviada da lista de versões: vira a música da vez; a que estava na vez passa a ser a próxima
       const before = D.queue.slice(); const had = D.queue.find(e => e.code === d.code);
-      qSet([had || { q: uid(), code: d.code }].concat(D.queue.filter(e => e.code !== d.code))); render();
-      toast('Enviado para ' + name + ' e é a música da vez.', { action: 'Desfazer', onAction: () => { qSet(before); render(); } });
+      const after = [had || { q: uid(), code: d.code }].concat(D.queue.filter(e => e.code !== d.code));
+      qSet(after); render();
+      toast('Enviado para ' + name + ' e é a música da vez.', { action: 'Desfazer', onAction: () => { qSet(before, after.map(e => e.q)); render(); } });
     }
     catch (e) { toast(e && e.message ? tvErrMsg(e) : (e === 'owner-offline' ? 'O dono da sala (aparelho da TV) não está conectado.' : e === 'timeout' ? 'A TV não respondeu a tempo.' : e === 'sem-conexao' ? 'Sem conexão com a sala.' : String(e)), { ms: 5000 }); render(); }
   },
@@ -4034,7 +4043,7 @@ const QR = (() => {
    O convidado usa a tela de convidado: busca e/ou navegação paginada (conforme o dono liga) e pedido. */
 const SALA_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Versão do Worker que este app espera (WORKER_V em worker-sala.js). Worker anterior à 1.30.0 não informa nada.
-const SALA_WV = 1;
+const SALA_WV = 2;
 const SALA_MSG = {
   naoencontrado: 'Código não encontrado.', repetida: 'Essa versão já está na fila.', limite: 'Você já tem 3 músicas na fila.',
   cheia: 'A fila está cheia.', espere: 'Muitos códigos errados. Espere um pouco.'
@@ -4096,7 +4105,8 @@ const SALA = {
     try { ws = new WebSocket(SALA.url().replace(/^http/i, 'ws') + '/sala/' + c.code); } catch (e) { SALA.st = 'off'; SALA.retry(); return; }
     SALA.ws = ws;
     ws.onopen = async () => {
-      const m = { t: 'hello', dev: TV.devId(), name: SALA.name() };
+      if (!D.settings.salaDk) { D.settings.salaDk = SALA.newKey(); save('settings'); }
+      const m = { t: 'hello', dev: TV.devId(), dk: D.settings.salaDk, name: SALA.name() };
       if (SALA.trusted()) { const mk = await SALA.modKey(); if (mk) m.mod = mk; if (c.ownerKey) m.owner = c.ownerKey; }
       if (SALA.createMsg) { Object.assign(m, SALA.createMsg); SALA.createMsg = null; }
       if (ws.readyState === 1) ws.send(JSON.stringify(m));
@@ -4145,6 +4155,7 @@ const SALA = {
     save('settings'); SALA.connect(); render();
     if (!SALA.trusted() && ghOn()) toast('Entrou como convidado. Para moderar: saia, cole o endereço do Worker em Ajustes › Modo Festa e entre pelo código.', { ms: 9000 });
   },
+  me: '', myId() { return SALA.me || TV.devId(); },   // identidade que o servidor deu a este aparelho
   /* ---------- mensagens do servidor ---------- */
   // tudo o que chega do servidor vai para a tela: força tipos e formatos
   clean(m) {
@@ -4154,7 +4165,7 @@ const SALA = {
     const o = Object.assign({}, m);
     ['wv', 'ixN', 'ixTs', 'ts', 'total', 'off', 'wait', 'n'].forEach(k => { if (k in o) o[k] = inum(o[k]); });
     if ('limit' in o) o.limit = inum(o.limit, 9);
-    ['own', 'title', 'why', 'err', 'code', 'id', 'ly', 'lr', 'to'].forEach(k => { if (k in o) o[k] = T(o[k], 700); });
+    ['own', 'title', 'why', 'err', 'code', 'id', 'ly', 'lr', 'to', 'me'].forEach(k => { if (k in o) o[k] = T(o[k], 700); });
     if ('queue' in o) o.queue = A(o.queue).map(ent).filter(e => e.code && e.q).slice(0, 300);
     if (o.t === 'who') { o.mods = inum(o.mods); o.guests = inum(o.guests); o.owner = !!o.owner; o.auto = !!o.auto; }
     if (o.t === 'ready') o.role = ['owner', 'mod'].includes(o.role) ? o.role : 'guest';
@@ -4174,6 +4185,7 @@ const SALA = {
         if (!c) return;
         if (!SALA.trusted() && m.role !== 'guest') m.role = 'guest';
         if (c.role === 'mod' && m.role === 'guest' && Array.isArray(D.settings.salaPrev)) { D.queue = D.settings.salaPrev; delete D.settings.salaPrev; save('queue'); }
+        SALA.me = m.me || '';
         SALA.st = 'on'; SALA.tries = 0; SALA.lastRx = Date.now(); c.role = m.role; c.was = true; SALA.queue = m.queue || []; SALA.cfgApply(m); SALA.ixTs = m.ixTs || 0; SALA.ixN = m.ixN || 0; SALA.gTs = SALA.ixTs; SALA.stale = false; SALA.wv = m.wv || 0;
         if (SALA.wv < SALA_WV && m.role !== 'guest' && SALA.oldTold !== c.code) { SALA.oldTold = c.code; toast('O Worker da sala está desatualizado. Veja Ajustes › Modo Festa.', { ms: 8000 }); }
         if (m.role !== 'owner') delete c.ownerKey; else { SALA.send({ t: 'cfg', theme: SALA.ownerTheme() }, true); AUTO.tell(); }
@@ -4220,6 +4232,7 @@ const SALA = {
         }
         else if (m.code === 'exists') { toast('Esse código já existe. Tente de novo.'); SALA.leave(); }
         else if (m.code === 'perm') toast('Você não tem permissão para isso nesta sala.');
+        else if (m.code === 'many') { toast('Entradas demais por esta rede. Tente de novo mais tarde.', { ms: 8000 }); SALA.leave(); }
         else if (m.code === 'big') toast('O catálogo é grande demais para a sala.');
         break;
       case 'tv': if (SALA.role() === 'owner') SALA.doTV(m); break;   // só o dono manda para a própria TV
@@ -4235,7 +4248,8 @@ const SALA = {
     const sn = SALA.snapOf(code); if (!sn) return false;
     return SALA.send({ t: 'add', id: uid(), code, front: !!front, snap: sn });
   },
-  setq(arr) { return SALA.send({ t: 'setq', queue: arr.map(e => Object.assign({}, SALA.entryOf(e.code) || {}, { q: e.q, code: e.code, by: e.by, dev: e.dev, role: e.role })) }); },
+  // base = o que quem mexeu conhecia da fila (o servidor guarda o que chegou sem este aparelho ver)
+  setq(arr, base) { return SALA.send({ t: 'setq', base: base || SALA.queue.map(e => e.q), queue: arr.map(e => Object.assign({}, SALA.entryOf(e.code) || {}, { q: e.q, code: e.code, by: e.by, dev: e.dev, role: e.role })) }); },
   done(e, sung) { return SALA.send({ t: 'done', q: e.q, sung: !!sung }); },
   rm(q) { return SALA.send({ t: 'rm', q }); },
   up(q) { return SALA.send({ t: 'up', q }); },
@@ -4246,7 +4260,7 @@ const SALA = {
     });
   },
   async doTV(m) {     // um moderador pediu: o dono (aparelho pareado) manda para a TV
-    const v = X.ver[m.code]; const vid = v ? (v.vid || parseVid(v.url)) : '';
+    const v = X.ver[m.code] || entryVer(SALA.queue.find(e => e.code === m.code)); const vid = v ? (v.vid || parseVid(v.url)) : '';
     try { if (!vid) throw new Error('novideo'); await TV.send(vid); AUTO.watch(vid, m.code); SALA.send({ t: 'tvres', id: m.id, ok: true, to: m.to }, true); }
     catch (e) { SALA.send({ t: 'tvres', id: m.id, ok: false, err: e.message === 'novideo' ? 'Esta versão não tem link válido.' : tvErrMsg(e), to: m.to }, true); }
   },
@@ -4256,7 +4270,7 @@ const SALA = {
     D.versions.forEach(v => {
       const s = X.song[v.song]; if (!s) return;
       const x = [tKey(s.title), tKey(s.roman), tKey((s.singers || []).join(' ')), v.code, v.code.replace('-', '')].filter(Boolean).join(' ').slice(0, 400);
-      items.push({ c: v.code, t: s.title, s: (s.singers || [])[0] || '', v: v.vid || parseVid(v.url), k: v.key || '', o: v.voice || '', n: v.vnote || '', l: s.lang || '', y: s.year || '', og: s.origin || '', p: v.vtype || '', h: v.channel || '', lk: v.link || 'unverified', a: /^https?:/.test(s.art || '') ? s.art : '', u: v.sung || 0, g: (v.tags || []).slice(0, 8), x });
+      items.push({ c: v.code, t: s.title, s: (s.singers || [])[0] || '', v: v.vid || parseVid(v.url), k: v.key || '', o: v.voice || '', n: v.vnote || '', l: s.lang || '', y: s.year || '', og: s.origin || '', p: v.vtype || '', h: v.channel || '', lk: v.link || 'unverified', a: /^https?:/.test(s.art || '') ? s.art : '', u: v.sung || 0, g: (v.tags || []).slice(0, 8), x, md: Math.max(v.updated || 0, s.updated || 0, v.created || 0), cr: v.created || 0 });
       ts = Math.max(ts, v.updated || 0, s.updated || 0, v.created || 0);
     });
     return { items, ts: ts || 1 };
@@ -4295,8 +4309,11 @@ const SALA = {
     if (!SALA.shared() || !SALA.live()) return;
     let ts = 0; D.versions.forEach(v => { ts = Math.max(ts, v.updated || 0, v.created || 0); }); D.songs.forEach(s => { ts = Math.max(ts, s.updated || 0); });
     if (!D.versions.length) return;
-    if (SALA.ixN === 0 || ts > SALA.ixTs || D.settings.ixFmt !== 4) SALA.sendIndex();   // ixFmt: formato do índice (2 = com o canal do vídeo, 3 = com o status do link, 4 = letras enviadas à parte)
+    // o dono manda quando o catálogo dele muda (inclusive música apagada); o moderador, só quando tem edição mais nova
+    const changed = SALA.role() === 'owner' ? D.settings.ixSig !== SALA.ixSig(ts) : ts > SALA.ixTs;
+    if (SALA.ixN === 0 || changed || D.settings.ixFmt !== 5) SALA.sendIndex();   // ixFmt: formato do índice (2 = com o canal do vídeo, 3 = com o status do link, 4 = letras enviadas à parte, 5 = com datas)
   },
+  ixSig(ts) { return [(SALA.cfg() || {}).code, D.songs.length, D.versions.length, ts].join('|'); },
   // letras (trecho de até 5 linhas + romaji) em partes pequenas, separadas do índice (o armazenamento da sala limita o tamanho de cada parte)
   sendLyrics() {
     const items = D.songs.filter(x => x.lyric || x.lyricRoman).map(x => ({ s: x.id, ly: String(x.lyric || '').slice(0, 600), lr: String(x.lyricRoman || '').slice(0, 600) }));
@@ -4305,8 +4322,13 @@ const SALA = {
   },
   sendIndex() {
     const b = SALA.buildIndex(); const id = uid(); const per = 300; const n = Math.max(1, Math.ceil(b.items.length / per));
+    if (SALA.role() === 'owner') {   // a data avança mesmo quando só se apagou: os convidados percebem a mudança
+      let top = 0; D.versions.forEach(v => { top = Math.max(top, v.updated || 0, v.created || 0); }); D.songs.forEach(s => { top = Math.max(top, s.updated || 0); });
+      b.sig = SALA.ixSig(top); b.ts = Math.max(b.ts, now());
+    }
     for (let i = 0; i < n; i++) if (!SALA.send({ t: 'index', id, i, n, ts: b.ts, items: b.items.slice(i * per, (i + 1) * per) }, true)) return;
-    SALA.ixTs = b.ts; SALA.ixN = b.items.length; D.settings.ixFmt = 4; save('settings'); SALA.sendLyrics();
+    if (b.sig) D.settings.ixSig = b.sig;
+    SALA.ixTs = b.ts; SALA.ixN = b.items.length; D.settings.ixFmt = 5; save('settings'); SALA.sendLyrics();
   },
   /* ---------- convidado ---------- */
   guestAdd(code) {
@@ -4366,7 +4388,7 @@ const SALA = {
     SALA.gStart(true); render();
     setTimeout(() => { SALA.syncing = false; render(); }, 700);
   },
-  myCount() { const d = TV.devId(); return SALA.queue.filter(e => e.dev === d).length; },
+  myCount() { const d = SALA.myId(); return SALA.queue.filter(e => e.dev === d).length; },
   // miniatura RETANGULAR (16:9) do vídeo de uma versão
   gVThumb(v) {
     return v.v ? `<img src="${esc(thumbUrl(v.v))}" alt="" width="80" height="45" loading="lazy" style="width:80px;height:45px;border-radius:8px;object-fit:cover;flex:none;background:var(--surface2)">` : `<span style="width:80px;height:45px;border-radius:8px;flex:none;background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--muted)">${ic('play', 20, 1.6)}</span>`;
@@ -4433,7 +4455,7 @@ const SALA = {
       <div class="col g8">${btn('Entrar', 'joinGo', { cls: 'primary lg' })}${btn('Agora não', 'joinNo', { cls: 'text' })}</div></div></div>`;
   },
   viewGuest() {
-    const c = SALA.cfg(); const live = SALA.live(); const me = TV.devId();
+    const c = SALA.cfg(); const live = SALA.live(); const me = SALA.myId();
     const away = SALA.st === 'off' || SALA.tries > 0;
     const n = (SALA.who.owner ? 1 : 0) + SALA.who.mods + SALA.who.guests;
     const cur = SALA.queue[0]; const ahead = Math.max(0, SALA.queue.length - 1);
@@ -4502,7 +4524,7 @@ const SALA = {
 };
 const salaShared = () => typeof SALA !== 'undefined' && SALA.shared();
 // o servidor decide a fila; nestes pontos o app só pede e espera a resposta
-function qSet(arr) { if (salaShared()) return SALA.setq(arr); D.queue = arr; save('queue'); return true; }
+function qSet(arr, base) { if (salaShared()) return SALA.setq(arr, base); D.queue = arr; save('queue'); return true; }
 
 /* ---- ações da interface ---- */
 Object.assign(ACT, {
@@ -4623,7 +4645,7 @@ SHEETS.gfilters = () => {
   };
 };
 SHEETS.gqueue = () => {
-  const me = TV.devId(); const cur = SALA.queue[0], rest = SALA.queue.slice(1);
+  const me = SALA.myId(); const cur = SALA.queue[0], rest = SALA.queue.slice(1);
   const row = e => `<div class="qrow"><img src="${thumbUrl(e.v)}" alt="" width="64" height="36" style="border-radius:8px;object-fit:cover;flex:none;background:var(--line)"><div class="fx1" style="min-width:0"><div class="ell jp" style="font-size:14px;font-weight:700">${esc(e.t)}</div><div class="ell muted" style="font-size:12px"><span class="jp">${esc(e.s)}</span> · ${esc(e.by || '')}</div></div>${e.dev === me ? ib('close', 'gRm', 'Tirar meu pedido', { s: 20, d: { q: e.q } }) : ''}</div>`;
   return {
     label: 'Fila',

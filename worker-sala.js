@@ -5,7 +5,8 @@
 const MAX_Q = 300, MAX_IX = 20000, GUEST_LIMIT = 3, SEARCH_MAX = 40, PAGE = 150;
 const DAY = 86400000, IDLE_DAYS = 3;
 // Versão do Worker, informada ao app. Suba junto com SALA_WV (src/sala.js) quando o app passar a depender de mudança daqui.
-const WORKER_V = 1;
+const WORKER_V = 2;
+const NEW_GUESTS = 60;   // aparelhos novos de convidado por endereço, por hora (uma festa divide o mesmo Wi-Fi)
 const enc = new TextEncoder();
 async function sha(s) { const h = await crypto.subtle.digest('SHA-256', enc.encode(s)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
 const cut = (s, n) => String(s == null ? '' : s).slice(0, n);
@@ -24,7 +25,7 @@ export const CAN = {
 export class Sala {
   constructor(state, env) {
     this.state = state; this.env = env; this.loaded = false;
-    this.q = []; this.reqs = []; this.lyr = new Map(); this.lyBuf = null; this.meta = null; this.ix = []; this.ixTs = 0; this.ixBuf = null; this.rate = new Map(); this.sorted = {}; this._g = null; this.sg = {};
+    this.q = []; this.reqs = []; this.lyr = new Map(); this.lyBuf = null; this.meta = null; this.ix = []; this.ixTs = 0; this.ixBuf = null; this.rate = new Map(); this.ids = new Map(); this.sorted = {}; this._g = null; this.sg = {};
     try { if (typeof WebSocketRequestResponsePair !== 'undefined') state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); } catch (e) { }
   }
   async load() {
@@ -41,6 +42,7 @@ export class Sala {
   async fetch(req) {
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server);
+    try { server.serializeAttachment({ ip: (req.headers.get('CF-Connecting-IP') || '').slice(0, 45) }); } catch (e) { }
     return new Response(null, { status: 101, webSocket: client });
   }
   send(ws, o) { try { ws.send(JSON.stringify(o)); } catch (e) { } }
@@ -82,10 +84,10 @@ export class Sala {
       case 'up': if (!CAN.mod(a.role)) return this.deny(ws); return this.up(m);
       case 'done': if (!CAN.mod(a.role)) return this.deny(ws); return this.done(m);
       case 'setq': if (!CAN.mod(a.role)) return this.deny(ws); return this.setq(m);
-      case 'index': if (!CAN.mod(a.role)) return this.deny(ws); return this.index(ws, m);
+      case 'index': if (!CAN.mod(a.role)) return this.deny(ws); return this.index(ws, m, a.role);
       case 'search': return this.search(ws, a, m);
       case 'list': return this.list(ws, a, m);
-      case 'lyrics': if (!CAN.mod(a.role)) return this.deny(ws); return this.lyrics(m);
+      case 'lyrics': if (!CAN.mod(a.role)) return this.deny(ws); return this.lyrics(m, a.role);
       case 'lyr': return this.lyric(ws, a, m);
       case 'req': if (a.role !== 'guest') return this.deny(ws); return this.req(ws, a, m);
       case 'rdone': if (!CAN.mod(a.role)) return this.deny(ws); return this.rdone(m);
@@ -110,8 +112,12 @@ export class Sala {
   deny(ws) { this.send(ws, { t: 'err', code: 'perm' }); }
 
   async hello(ws, m) {
-    const dev = cut(m.dev, 64), name = cut(m.name, 30).trim() || 'Convidado';
-    if (!dev) return this.send(ws, { t: 'err', code: 'hello' });
+    // identidade: sai de um segredo que só o aparelho conhece (dk); quem vê a fila não consegue se passar por outro.
+    // App antigo não manda dk: vale o dev informado, que nunca pode imitar uma identidade com segredo (começa por #).
+    const dk = cut(m.dk, 80), name = cut(m.name, 30).trim() || 'Convidado';
+    const dev = dk.length >= 16 ? '#' + (await sha('d|' + dk)).slice(0, 24) : cut(m.dev, 64).replace(/^#+/, '');
+    const was = this.att(ws);
+    if (!dev || (was.role && was.dev !== dev)) return this.send(ws, { t: 'err', code: 'hello' });   // uma identidade por conexão
     if (m.create) {
       if (this.meta) return this.send(ws, { t: 'err', code: 'exists' });
       if (!m.owner || String(m.owner).length < 16) return this.send(ws, { t: 'err', code: 'hello' });
@@ -124,8 +130,16 @@ export class Sala {
     if (m.owner && await sha('o|' + m.owner) === this.meta.owner) role = 'owner';
     else if (m.mod && this.meta.mod && await sha('m|' + m.mod) === this.meta.mod) role = 'mod';
     if (role === 'owner' && this.meta.ownerName !== name) { this.meta.ownerName = name; await this.state.storage.put('meta', this.meta); }
-    ws.serializeAttachment({ role, dev, name });
-    this.send(ws, Object.assign({ t: 'ready', wv: WORKER_V, role, queue: this.q, ixTs: this.ixTs, ixN: this.ix.length, created: !!m.create }, this.cfgMsg(), { t: 'ready' }));
+    if (role === 'guest' && was.ip) {
+      const t = Date.now(); const seen = (this.ids.get(was.ip) || []).filter(x => t - x.t < 3600000);
+      if (!seen.some(x => x.dev === dev)) {
+        if (seen.length >= NEW_GUESTS) return this.send(ws, { t: 'err', code: 'many' });
+        seen.push({ dev, t });
+      }
+      this.ids.set(was.ip, seen); if (this.ids.size > 500) this.ids.clear();
+    }
+    ws.serializeAttachment({ role, dev, name, ip: was.ip });
+    this.send(ws, Object.assign({ t: 'ready', wv: WORKER_V, me: dev, role, queue: this.q, ixTs: this.ixTs, ixN: this.ix.length, created: !!m.create }, this.cfgMsg(), { t: 'ready' }));
     this.send(ws, this.reqView({ role, dev, name }));
     this.bcast(this.presence());
   }
@@ -228,32 +242,56 @@ export class Sala {
   }
   async setq(m) {
     const who = { role: 'mod', dev: '', name: '' };
-    this.q = (Array.isArray(m.queue) ? m.queue : []).slice(0, MAX_Q).map(e => this.entry(e, who)).filter(Boolean);
-    const seen = new Set(); this.q = this.q.filter(e => !seen.has(e.code) && seen.add(e.code));
+    let next = (Array.isArray(m.queue) ? m.queue : []).slice(0, MAX_Q).map(e => this.entry(e, who)).filter(Boolean);
+    // base = pedidos que quem enviou conhecia. O que está fora dela chegou sem ele ver: não pode ser apagado.
+    // O que está nela e já não está na sala foi tirado por outro: não volta.
+    if (Array.isArray(m.base)) {
+      const base = new Set(m.base.slice(0, 2 * MAX_Q).map(x => cut(x, 16))), cur = new Map(this.q.map(e => [e.q, e]));
+      next = next.filter(e => !base.has(e.q) || cur.has(e.q)).map(e => { const c = cur.get(e.q); return c && c.code === e.code ? c : e; });
+      const sent = new Set(next.map(e => e.q)); const unseen = this.q.filter(e => !base.has(e.q) && !sent.has(e.q));
+      next = next.map(e => unseen.find(u => u.code === e.code) || e);
+      unseen.forEach(u => { if (!next.includes(u)) next.push(u); });
+    }
+    this.q = next;
+    const seen = new Set(); this.q = this.q.filter(e => !seen.has(e.code) && seen.add(e.code)).slice(0, MAX_Q);
     await this.persistQ();
   }
-  async index(ws, m) {
+  async index(ws, m, role) {
     const n = m.n | 0, i = m.i | 0; if (n < 1 || n > 80 || i < 0 || i >= n) return;
     if (i === 0 || !this.ixBuf || this.ixBuf.id !== m.id) this.ixBuf = { id: cut(m.id, 24), n, parts: [], ts: +m.ts || Date.now(), size: 0 };
-    const items = (Array.isArray(m.items) ? m.items : []).map(x => ({ c: cut(x.c, 10), t: cut(x.t, 120), s: cut(x.s, 80), v: cut(x.v, 12), k: cut(x.k, 8), o: cut(x.o, 30), n: cut(x.n, 60), l: cut(x.l, 20), y: cut(x.y, 12), og: cut(x.og, 60), p: cut(x.p, 30), h: cut(x.h, 40), lk: ['ok', 'broken'].includes(x.lk) ? x.lk : 'unverified', a: /^https?:/.test(String(x.a || '')) ? cut(x.a, 220) : '', u: Math.max(0, x.u | 0), g: (Array.isArray(x.g) ? x.g : []).slice(0, 8).map(z => cut(z, 24)), x: cut(x.x, 400) })).filter(x => okMusic(x.c));
+    const items = (Array.isArray(m.items) ? m.items : []).map(x => ({ c: cut(x.c, 10), t: cut(x.t, 120), s: cut(x.s, 80), v: cut(x.v, 12), k: cut(x.k, 8), o: cut(x.o, 30), n: cut(x.n, 60), l: cut(x.l, 20), y: cut(x.y, 12), og: cut(x.og, 60), p: cut(x.p, 30), h: cut(x.h, 40), lk: ['ok', 'broken'].includes(x.lk) ? x.lk : 'unverified', a: /^https?:/.test(String(x.a || '')) ? cut(x.a, 220) : '', u: Math.max(0, x.u | 0), g: (Array.isArray(x.g) ? x.g : []).slice(0, 8).map(z => cut(z, 24)), x: cut(x.x, 400), md: +x.md || 0, cr: +x.cr || 0 })).filter(x => okMusic(x.c));
     this.ixBuf.parts[i] = items; this.ixBuf.size += items.length;
     if (this.ixBuf.size > MAX_IX) { this.ixBuf = null; return this.send(ws, { t: 'err', code: 'big' }); }
     if (this.ixBuf.parts.filter(Boolean).length < n) return;
     const st = this.state.storage; const old = (await st.get('ixmeta')) || { n: 0 };
-    for (let k = 0; k < n; k++) await st.put('ix:' + k, this.ixBuf.parts[k]);
-    for (let k = n; k < old.n; k++) await st.delete('ix:' + k);
-    await st.put('ixmeta', { n, ts: this.ixBuf.ts });
-    this.ix = [].concat(...this.ixBuf.parts); this.sorted = {}; this._g = null; this.sg = {}; this.ixTs = this.ixBuf.ts; this.ixBuf = null;
+    let all = [].concat(...this.ixBuf.parts), ts = this.ixBuf.ts, at = old.at || 0; this.ixBuf = null;
+    // o catálogo do dono vale por inteiro. O do moderador só acrescenta o que foi criado depois do último envio do dono
+    // e atualiza o que ele editou mais recentemente: um aparelho desatualizado não apaga nem desfaz nada.
+    if (role === 'owner') at = Date.now();
+    else if (at && this.ix.length) {
+      const mine = new Map(all.map(x => [x.c, x])), have = new Set(this.ix.map(x => x.c));
+      all = this.ix.map(x => { const y = mine.get(x.c); return y && y.md > (x.md || 0) ? y : x; }).concat(all.filter(x => !have.has(x.c) && x.cr > at)).slice(0, MAX_IX);
+      ts = Math.max(this.ixTs, ts);
+    }
+    const parts = []; for (let k = 0; k < all.length || !k; k += 300) parts.push(all.slice(k, k + 300));
+    for (let k = 0; k < parts.length; k++) await st.put('ix:' + k, parts[k]);
+    for (let k = parts.length; k < old.n; k++) await st.delete('ix:' + k);
+    await st.put('ixmeta', { n: parts.length, ts, at });
+    this.ix = all; this.sorted = {}; this._g = null; this.sg = {}; this.ixTs = ts;
     this.bcast({ t: 'indexed', n: this.ix.length, ts: this.ixTs });
     await this.reqSweep();
   }
   // letras (até 5 linhas + romaji) por música (6 dígitos), enviadas em partes pelo dono/moderador, em chaves separadas do índice
-  async lyrics(m) {
-    const n = m.n | 0, i = m.i | 0; if (n < 1 || n > 100 || i < 0 || i >= n) return;
+  async lyrics(m, role) {
+    let n = m.n | 0; const i = m.i | 0; if (n < 1 || n > 100 || i < 0 || i >= n) return;
     if (i === 0 || !this.lyBuf || this.lyBuf.id !== m.id) this.lyBuf = { id: cut(m.id, 24), n, parts: [] };
     this.lyBuf.parts[i] = (Array.isArray(m.items) ? m.items : []).map(x => ({ s: cut(x.s, 6), ly: cut(x.ly, 600), lr: cut(x.lr, 600) })).filter(x => /^\d{6}$/.test(x.s) && (x.ly || x.lr));
     if (this.lyBuf.parts.filter(Boolean).length < n) return;
-    const st = this.state.storage; const old = (await st.get('lymeta')) || { n: 0 }; const parts = this.lyBuf.parts; this.lyBuf = null;
+    const st = this.state.storage; const old = (await st.get('lymeta')) || { n: 0 }; let parts = this.lyBuf.parts; this.lyBuf = null;
+    if (role !== 'owner' && this.lyr.size) {   // moderador só completa: não apaga nem troca letra que o dono mandou
+      const all = new Map(this.lyr); [].concat(...parts).forEach(x => { if (!all.has(x.s)) all.set(x.s, x); });
+      const list = [...all.values()]; parts = []; for (let k = 0; k < list.length || !k; k += 60) parts.push(list.slice(k, k + 60)); n = parts.length;
+    }
     for (let k = 0; k < n; k++) await st.put('ly:' + k, parts[k]);
     for (let k = n; k < old.n; k++) await st.delete('ly:' + k);
     await st.put('lymeta', { n });
@@ -387,7 +425,7 @@ export default {
     const ip = req.headers.get('CF-Connecting-IP') || '?'; const t = Date.now();
     const arr = (hits.get(ip) || []).filter(x => t - x < 60000); arr.push(t); hits.set(ip, arr);
     if (hits.size > 5000) hits.clear();
-    if (arr.length > 30) return new Response('slow down', { status: 429, headers: cors });
+    if (arr.length > 120) return new Response('slow down', { status: 429, headers: cors });
     return env.SALA.get(env.SALA.idFromName(code)).fetch(req);
   }
 };

@@ -121,6 +121,10 @@ Se isso acontecer: saia da festa, cole o endereço e entre pelo código.
 
 Moderadores fazem tudo na fila, marcam **Cantei** e abrem no YouTube. Para mandar à TV, o aparelho do **dono** precisa estar aberto e conectado. Ao sair, o moderador volta à fila que tinha; o dono fica com uma cópia da fila daquele momento.
 
+- Um pedido que chega enquanto alguém mexe na fila (inclusive no **Desfazer**) continua nela.
+- Se a fila tiver uma música que o aparelho do moderador ainda não tem, ela aparece com o nome e o aviso para sincronizar.
+- A lista que os convidados veem segue o catálogo do **dono**. O moderador só acrescenta músicas novas e correções dele.
+
 ## 6. O que o convidado vê
 
 - **Topo:** "Festa de *nome*", quantas pessoas há e três botões: **pedir cadastro de um vídeo**, **sincronização** e **mini QR**.
@@ -164,6 +168,7 @@ Durante a publicação as conexões caem por alguns segundos; os aparelhos recon
 
 | Versão do app | O que depende do Worker novo |
 |---|---|
+| 1.35 | Pedidos que não somem ao mexer na fila, lista protegida de moderador desatualizado e identidade dos convidados |
 | 1.30 | O Worker informa a versão; com um anterior, o app mostra "Worker desatualizado" |
 | 1.29 | Travar Cantei / Não cantei dos moderadores no Avanço automático |
 | 1.26 | Recusar pedido de cadastro |
@@ -188,6 +193,8 @@ Durante a publicação as conexões caem por alguns segundos; os aparelhos recon
 - O Worker guarda um resumo do catálogo (código, título, cantor, idioma, ano, origem, dados da versão, canal, status do link, tags, vezes cantada, identificador do vídeo e trecho da letra). **Não vão** estrelas, favoritas, listas, histórico nem anotações. Capa só vai se for um link.
 - O convidado recebe a lista em partes (150 por vez; 40 na busca).
 - Códigos errados seguidos fazem esperar 30 segundos; as buscas têm limite por minuto.
+- Um convidado não consegue tirar o pedido de outro. O limite de pedidos vale por aparelho: quem abrir uma aba anônima conta como outra pessoa (há um teto de 60 aparelhos novos por hora na mesma rede).
+- Quem sabe o endereço do seu Worker consegue criar salas nele. Não publique o endereço.
 - O app mantém a tela ligada durante a festa, porque o Android derruba a conexão com a tela apagada.
 
 ## Não funcionou?
