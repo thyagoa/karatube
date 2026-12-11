@@ -287,7 +287,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.36.0",APP_BUILD=1797028516,MGR=false;
+const APP_VERSION="1.37.0",APP_BUILD=1797029870,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -375,6 +375,7 @@ const ICON = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>',
+  skipn: '<path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/>',
   hash: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
   trans: '<path d="M4 7h9M8.5 4v3M6 7c.5 4 3 7 6 8M12 7c-.5 3-2.5 6-7 8M14 20l4-9 4 9M15.5 17h5"/>',
   hist: '<path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.7L3 8M3 3v5h5M12 7v5l3 2"/>',
@@ -938,7 +939,14 @@ const AUTO = {
     try { await AUTO.advance(code, mine); }
     finally { if (mine()) { AUTO.busy = false; AUTO.wake(false); AUTO.sync(); } }
   },
-  async advance(code, mine) {
+  // pular: a música da vez sai da fila como "não cantei" e a próxima vai para a TV
+  async skip() {
+    const cur = D.queue[0]; if (!cur || !AUTO.active() || AUTO.skipping) return;
+    AUTO.skipping = true; AUTO.stop(true); const k = AUTO.key; const mine = () => AUTO.key === k;
+    try { await AUTO.advance(cur.code, mine, true); }
+    finally { AUTO.skipping = false; if (mine()) { AUTO.busy = false; AUTO.wake(false); AUTO.sync(); } }
+  },
+  async advance(code, mine, skip) {
     const nap = () => new Promise(r => setTimeout(r, 250));
     if (salaShared() && !SALA.live()) {
       toast('Avanço automático: sem conexão com a sala. Esperando voltar…', { ms: 6000 });
@@ -948,14 +956,16 @@ const AUTO = {
     }
     const cur = D.queue[0]; let done = null;
     if (cur && cur.code === code) {
-      done = sung(); if (!done) { toast('Avanço automático: não consegui marcar como cantada.'); return; }
+      const was = skip ? entryVer(cur) : null;
+      done = skip ? (skipCurrent() ? was || { ghost: { title: '' } } : null) : sung();
+      if (!done) { toast(skip ? 'Avanço automático: não consegui pular.' : 'Avanço automático: não consegui marcar como cantada.'); return; }
       if (salaShared()) {
         for (let i = 0; i < 20 && D.queue[0] && D.queue[0].q === cur.q; i++) await nap();
         if (!mine()) return;
         if (D.queue[0] && D.queue[0].q === cur.q) { toast('Avanço automático parou: a sala não confirmou a fila.', { ms: 6000 }); return; }
       }
     } // senão a fila mudou no meio da música: não marca nada e toca a que está na vez agora
-    ui.nowKey = null; const next = qCurrent(); const pre = done ? 'Cantada: ' + (songOf(done) ? songOf(done).title : '') : 'A fila mudou';
+    ui.nowKey = null; const next = qCurrent(); const pre = done ? (skip ? 'Pulada: ' : 'Cantada: ') + (songOf(done) ? songOf(done).title : '') : 'A fila mudou';
     if (!next) { toast(pre + ' · a fila terminou.'); render(); return; }
     const vid = parseVid(next.url); if (!vid) { toast(pre + ' · a próxima não tem link válido.'); render(); return; }
     try { await TV.send(vid); if (!mine()) return; toast(pre + ' · tocando: ' + songOf(next).title, { ms: 5000 }); render(); AUTO.watch(vid, next.code); }
@@ -2093,8 +2103,8 @@ function minibar() {
   return `<div class="minibar mnew">
     <button class="tt" data-act="openQueue" aria-label="Abrir a fila"><span class="fx1"><span class="ell jp" style="display:block;font-size:14px;font-weight:700">${esc(s.title)}</span><span class="ell mono muted" style="display:block;font-size:12px">${esc((s.singers || [])[0] || '')} · ${cur.code}</span></span></button>
     <button class="qcount" data-act="openQueue" aria-label="Abrir a fila: ${n} músicas na espera">${ic('queue', 18)}+${n}</button>
-    <button class="ib round ok" data-act="sung" ${AUTO.locked() ? 'disabled style="opacity:.35"' : ''} aria-label="Cantei: marcar e ir para a próxima">${ic('check', 22, 2.6)}</button>
-    <button class="ib round bd" data-act="skip" ${AUTO.locked() ? 'disabled style="opacity:.35"' : ''} aria-label="Não cantei: ir para a próxima">${ic('close', 22, 2.6)}</button>
+    ${AUTO.locked() ? (AUTO.active() ? `<button class="ib round bd" data-act="autoSkip" style="color:var(--accent);border-color:var(--accent)" aria-label="Pular para a próxima">${ic('skipn', 22, 2.2)}</button>` : '') : `<button class="ib round ok" data-act="sung" aria-label="Cantei: marcar e ir para a próxima">${ic('check', 22, 2.6)}</button>
+    <button class="ib round bd" data-act="skip" aria-label="Não cantei: ir para a próxima">${ic('close', 22, 2.6)}</button>`}
     <button class="ib bd" data-act="tv" aria-label="Enviar para a TV" style="color:var(--accent)">${ic('tv', 22, 2)}</button>
   </div>`;
 }
@@ -2268,9 +2278,9 @@ function queueFull(noHead) {
       ${cur.ghost ? '<div class="muted" style="font-size:12px;margin-top:4px">Não está no catálogo deste aparelho. Sincronize para ver os detalhes.</div>' : `<div class="fx ac g6" style="margin-top:4px"><span class="dot ${cur.link || 'unverified'}"></span><span class="muted" style="font-size:12px">${linkLabel(cur.link)}</span></div>`}</div></div>
     ${[cur.key && 'Tom ' + cur.key, cur.voice].filter(Boolean).length ? `<div class="chips" style="gap:6px;margin-top:8px">${[cur.key && 'Tom ' + cur.key, cur.voice].filter(Boolean).map(m => `<span class="mini">${esc(m)}</span>`).join('')}</div>` : ''}
     <div class="fx g8" style="margin-top:12px">${btn('Abrir no YouTube', 'openYT', { cls: 'primary grow lg', icon: 'play', d: { code: cur.code } })}${ib('tv', 'tv', 'Enviar para a TV', { cls: 'bd', s: 22 })}</div>
-    ${AUTO.locked() ? `<div style="margin-top:10px;font-size:13px;color:var(--accent);font-weight:700">Passa sozinho quando o vídeo acabar. ${AUTO.active() ? 'Dê a nota agora, se quiser.' : 'Quem controla é o aparelho do dono.'}</div>` : ''}${cur.ghost || (AUTO.locked() && !AUTO.active()) ? '' : `<div class="fx col ac" style="margin-top:6px"><div class="muted" style="font-size:11px;font-weight:700">Nota (opcional)</div>${ratingBtns()}</div>`}
+    ${AUTO.locked() ? `<div style="margin-top:10px;font-size:13px;color:var(--accent);font-weight:700">Passa sozinha quando o vídeo acabar. O Avanço automático marca a música como cantada e toca a próxima.${AUTO.active() ? '' : ' Quem controla é o aparelho do dono.'}</div>` : ''}${cur.ghost || (AUTO.locked() && !AUTO.active()) ? '' : `<div class="fx col ac" style="margin-top:6px"><div class="muted" style="font-size:11px;font-weight:700">Nota (opcional)</div>${ratingBtns()}</div>`}
     ${cur.ghost ? '' : `<button class="btn text" style="width:100%;color:${cur.link === 'broken' ? 'var(--danger)' : 'var(--muted)'}" data-act="broken">${ic('warn', 18)}${cur.link === 'broken' ? 'Link marcado como quebrado · desfazer' : 'Link quebrado (continua na fila)'}</button>`}
-    <div class="fx g8" style="margin-top:6px">${btn('Cantei', 'sung', { cls: 'ok grow lg', icon: 'check', dis: AUTO.locked() })}${btn('Não cantei', 'skip', { cls: 'grow lg', icon: 'close', dis: AUTO.locked() })}</div>
+    ${AUTO.locked() ? (AUTO.active() ? `<div class="fx g8" style="margin-top:10px">${btn('Pular para a próxima', 'autoSkip', { cls: 'primary grow lg', icon: 'skipn' })}</div>${D.queue[1] ? `<div class="muted ell" style="font-size:12px;text-align:center;margin-top:6px">Próxima: ${esc(songOf(entryVer(D.queue[1]) || {}) ? songOf(entryVer(D.queue[1])).title : '')}</div>` : ''}` : '') : `<div class="fx g8" style="margin-top:6px">${btn('Cantei', 'sung', { cls: 'ok grow lg', icon: 'check' })}${btn('Não cantei', 'skip', { cls: 'grow lg', icon: 'close' })}</div>`}
    </div>`;
   const rest = D.queue.slice(1);
   h += `<div class="muted" style="font-size:12px;font-weight:700;margin:16px 0 8px">PRÓXIMAS${rest.length ? '' : ' · nenhuma'}</div>`;
@@ -3185,6 +3195,14 @@ SHEETS.addr = t => {
 };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'addrnew') ui.addrNew = e.target.value; });
 
+SHEETS.autoSkip = () => {
+  const cur = entryVer(D.queue[0]), nx = entryVer(D.queue[1]), t = v => v && songOf(v) ? esc(songOf(v).title) : 'A música';
+  return {
+    label: 'Pular música',
+    html: shHead('Pular ' + t(cur) + '?') + `<div class="sh-b" style="padding-top:10px"><p style="margin:0;font-size:15px;line-height:1.5">${nx ? `Vai tocar <b>${t(nx)}</b> na TV agora. ` : 'Não há próxima música na fila. '}<b>${t(cur)}</b> sai da fila e não conta como cantada.</p></div>` + shFoot(btn('Cancelar', 'closeSheet', { cls: 'lg' }) + btn('Pular', 'autoSkipGo', { cls: 'primary grow lg' }))
+  };
+};
+
 'use strict';
 /* =====================================================================
    KaraTube · ações, eventos e inicialização
@@ -3336,6 +3354,8 @@ const ACT = {
   closeSheet() { ui.sheets.pop(); render(); },
   backdrop(d, el, e) { if (e.target === el) { ui.sheets.pop(); render(); } },
   sung() { if (AUTO.locked()) { toast('Avanço automático ligado: a música passa sozinha.'); return; } cantei(); },
+  autoSkip() { if (!AUTO.active() || !D.queue[0]) return; openSheet({ type: 'autoSkip' }); },
+  autoSkipGo() { ui.sheets.pop(); render(); AUTO.skip(); },
   skip() { if (AUTO.locked()) { toast('Avanço automático ligado: a música passa sozinha.'); return; } pular(); },
   broken() { const c = qCurrent(); if (!c) return; markBroken(c.code, c.link !== 'broken'); render(); },
   rate(d) { const n = parseInt(d.n, 10); ui.nowRating = ui.nowRating === n ? 0 : n; render(); },

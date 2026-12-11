@@ -145,7 +145,7 @@ Moderadores fazem tudo na fila, marcam **Cantei** e abrem no YouTube. Para manda
 ## 8. Avanço automático na festa
 
 - Só o **dono** liga ([como funciona](LEIA-ME-TV.md#avanço-automático)).
-- Enquanto age, **Cantei** e **Não cantei** ficam travados no dono e nos moderadores. Tirar da fila e subir músicas continuam liberados.
+- Enquanto age, **Cantei** e **Não cantei** somem no dono e nos moderadores. O dono tem o botão **Pular para a próxima**; o moderador não. Tirar da fila e subir músicas continuam liberados.
 - Quem marca Cantei é o aparelho do dono; o histórico e a nota ficam nele.
 - Se a fila mudar no meio da música, no fim do vídeo o app não marca nada e manda a música que está na vez.
 - Se o dono estiver sem conexão com a sala no fim do vídeo, o app espera até 2 minutos.

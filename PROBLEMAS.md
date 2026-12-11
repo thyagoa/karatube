@@ -198,8 +198,8 @@ O app só deixa uma janela por vez, para uma não apagar o que a outra mudou (ac
 ### "Não consegui gravar neste aparelho"
 O armazenamento falhou, em geral por falta de espaço. Libere espaço e deixe o app aberto: ele tenta de novo sozinho. Se continuar, sincronize ou salve um backup antes de fechar.
 
-### Cantei e Não cantei estão apagados
-O Avanço automático está agindo (neste aparelho ou no do dono). O dono desliga a caixa no topo da Fila.
+### Cantei e Não cantei sumiram
+O Avanço automático está agindo (neste aparelho ou no do dono): ele marca como cantada quando o vídeo acaba, e o botão **Pular para a próxima** tira a música sem contar. O dono desliga a caixa no topo da Fila para voltar ao modo manual.
 
 ### No moderador, os botões não travam no Avanço automático
 Atualize o Worker da sala e o app em todos os aparelhos.
