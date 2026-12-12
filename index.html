@@ -287,7 +287,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.37.0",APP_BUILD=1797029870,MGR=false;
+const APP_VERSION="1.38.0",APP_BUILD=1797108827,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -675,9 +675,14 @@ const songValues = fn => { const c = {}; D.songs.forEach(s => { const x = fn(s);
 function qAdd(code, toFront) {
   if (!X.ver[code]) return;
   if (salaShared()) return SALA.addCode(code, toFront);
-  const e = { q: uid(), code };
+  const e = { q: uid(), code }, was = D.queue.length;
   if (toFront && D.queue.length) D.queue.splice(1, 0, e); else D.queue.push(e);
-  save('queue');
+  save('queue'); autoKick(was);
+}
+// avanço automático ligado e a fila estava vazia: a música que entrou já vai para a TV (só aparelho que controla a TV, fora de sala)
+function autoKick(was) {
+  if (was || !D.queue.length || salaShared() || !D.settings.autoAdv || !(typeof AUTO !== 'undefined' && AUTO.on()) || AUTO.active()) return;
+  setTimeout(() => { if (D.queue.length && !AUTO.active() && typeof ACT !== 'undefined') ACT.tv({}); }, 0);
 }
 function qCurrent() { return entryVer(D.queue[0]); }
 function sung() {
@@ -708,7 +713,17 @@ function parseVid(u) {
 }
 const thumbUrl = vid => `https://i.ytimg.com/vi/${encodeURIComponent(vid || '')}/mqdefault.jpg`;
 const watchUrl = vid => `https://www.youtube.com/watch?v=${encodeURIComponent(vid || '')}`;
+// versão marcada com link quebrado: não adianta mandar para a TV nem abrir no YouTube. Explica e leva ao que resolve.
+function brokenStop(code) {
+  const v = X.ver[code]; if (!v || v.link !== 'broken') return false;
+  const all = X.vers[v.song] || [], s = songOf(v), nome = s ? s.title : 'esta música';
+  const ok = all.filter(x => x.code !== code && x.link !== 'broken' && (x.vid || parseVid(x.url)));
+  if (ok.length) toast('O link desta versão está quebrado. Tente outra versão de ' + nome + ' ou cadastre uma nova.', { ms: 9000, action: 'Ver versões', onAction: () => goSong(v.song) });
+  else toast((all.length > 1 ? 'Todas as versões de ' + nome + ' estão com o link quebrado.' : 'O link de ' + nome + ' está quebrado e ela só tem esta versão.') + ' Procure outro vídeo e cadastre como uma nova versão.', { ms: 10000, action: 'Nova versão', onAction: () => startVersion(v.song) });
+  return true;
+}
 function openYT(code) {
+  if (brokenStop(code)) return;
   const v = X.ver[code] || entryVer(D.queue.find(e => e.code === code)); if (!v || !v.vid) { toast('Esta versão não tem link do YouTube.'); return; }
   const web = watchUrl(v.vid);
   if (/Android/i.test(navigator.userAgent)) {
@@ -2640,12 +2655,12 @@ function useListNow(listId, mode, alsoCurrent) {
   const codes = l.items.filter(c => X.ver[c]);
   if (mode === 'add') {
     const have = new Set(D.queue.map(e => e.code)); const add = salaShared() ? codes.filter(c => !have.has(c)) : codes;
-    if (salaShared()) qSet(D.queue.concat(add.map(c => ({ q: uid(), code: c })))); else { codes.forEach(c => D.queue.push({ q: uid(), code: c })); save('queue'); }
+    if (salaShared()) qSet(D.queue.concat(add.map(c => ({ q: uid(), code: c })))); else { const was = D.queue.length; codes.forEach(c => D.queue.push({ q: uid(), code: c })); save('queue'); autoKick(was); }
     toast(add.length + ' músicas no fim da fila');
   }
   else {
     const keep = alsoCurrent ? [] : D.queue.slice(0, 1);
-    qSet(keep.concat(codes.filter(c => !keep.some(k => k.code === c)).map(c => ({ q: uid(), code: c })))); ui.nowKey = null; toast('Fila substituída por “' + l.name + '”');
+    qSet(keep.concat(codes.filter(c => !keep.some(k => k.code === c)).map(c => ({ q: uid(), code: c })))); ui.nowKey = null; autoKick(keep.length); toast('Fila substituída por “' + l.name + '”');
   }
 }
 
@@ -3195,6 +3210,15 @@ SHEETS.addr = t => {
 };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'addrnew') ui.addrNew = e.target.value; });
 
+SHEETS.tvAsk = t => {
+  const v = X.ver[t.code], cur = entryVer(D.queue[0]), nm = x => x && songOf(x) ? esc(songOf(x).title) : 'A música';
+  const inQ = D.queue.some(e => e.code === t.code);
+  return {
+    label: 'Mandar para a TV',
+    html: shHead('Trocar a música da TV?') + `<div class="sh-b" style="padding-top:10px"><p style="margin:0 0 10px;font-size:15px;line-height:1.5"><b>${nm(cur)}</b> está tocando agora. Se mandar <b>${nm(v)}</b> para a TV agora, ela passa a ser a música da vez e <b>${nm(cur)}</b> vira a próxima da fila, sem ser marcada como cantada.</p><p style="margin:0;font-size:14px;line-height:1.5;color:var(--muted)">${inQ ? 'Ou deixe como está: ' + nm(v) + ' já está na fila e toca na vez dela.' : 'Ou coloque ' + nm(v) + ' no fim da fila para tocar na vez dela.'}</p></div>`
+      + shFoot(`<div style="display:flex;flex-direction:column;gap:8px;width:100%">` + btn('Mandar para a TV agora', 'tvAskNow', { cls: 'primary lg', d: { code: t.code } }) + (inQ ? '' : btn('Colocar na fila', 'tvAskQueue', { cls: 'outline lg', d: { code: t.code } })) + btn('Cancelar', 'closeSheet', { cls: 'lg' }) + `</div>`)
+  };
+};
 SHEETS.autoSkip = () => {
   const cur = entryVer(D.queue[0]), nx = entryVer(D.queue[1]), t = v => v && songOf(v) ? esc(songOf(v).title) : 'A música';
   return {
@@ -3356,6 +3380,8 @@ const ACT = {
   sung() { if (AUTO.locked()) { toast('Avanço automático ligado: a música passa sozinha.'); return; } cantei(); },
   autoSkip() { if (!AUTO.active() || !D.queue[0]) return; openSheet({ type: 'autoSkip' }); },
   autoSkipGo() { ui.sheets.pop(); render(); AUTO.skip(); },
+  tvAskNow(d) { ui.sheets.pop(); render(); ACT.tv({ code: d.code, force: true }); },
+  tvAskQueue(d) { ui.sheets.pop(); if (!D.queue.some(e => e.code === d.code)) { qAdd(d.code); const v = X.ver[d.code]; toast('Na fila: ' + (v && songOf(v) ? songOf(v).title : '')); } render(); },
   skip() { if (AUTO.locked()) { toast('Avanço automático ligado: a música passa sozinha.'); return; } pular(); },
   broken() { const c = qCurrent(); if (!c) return; markBroken(c.code, c.link !== 'broken'); render(); },
   rate(d) { const n = parseInt(d.n, 10); ui.nowRating = ui.nowRating === n ? 0 : n; render(); },
@@ -3366,6 +3392,9 @@ const ACT = {
   openYT(d) { openYT(d.code); },
   async tv(d) {
     const c = d && d.code ? X.ver[d.code] : qCurrent(); if (!c) return;
+    if (brokenStop(c.code)) return;
+    // avanço automático agindo e a música não é a da vez: pergunta antes de passar por cima da que está tocando
+    if (d && d.code && !d.force && AUTO.locked() && D.queue[0] && D.queue[0].code !== d.code) { openSheet({ type: 'tvAsk', code: d.code }); return; }
     const vid = parseVid(c.url); if (!vid) { toast('Esta versão não tem link válido.'); return; }
     toast('Enviando para a TV…', { ms: 2500 });
     try {

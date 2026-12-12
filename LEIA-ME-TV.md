@@ -70,6 +70,9 @@ Quando o vídeo acaba, o app marca **Cantei** e manda a próxima. No fim da fila
 - O app precisa ficar **aberto, em primeiro plano e com a tela ligada**. Ele pede ao Android para a tela não apagar sozinha, mas o botão de bloqueio e a troca para outro app interrompem ([tabela por situação](MANUAL-DE-USO.md#quando-o-app-precisa-ficar-aberto-e-com-a-tela-ligada)).
 - Enquanto está agindo, **Cantei** e **Não cantei** somem e fica só **Pular para a próxima** (no cartão da fila e na mini-barra). Dê as estrelas durante a música. Para voltar ao modo manual, desmarque a caixa.
 - **Pular** pede confirmação, tira a música da fila **sem contar como cantada** e manda a próxima para a TV. No Modo Festa, só o dono pula.
+
+- Com o Avanço automático agindo, mandar para a TV uma música que **não é a da vez** abre uma pergunta: **Mandar para a TV agora** (ela vira a da vez e a que tocava passa a ser a próxima, sem contar como cantada), **Colocar na fila** ou **Cancelar**. Isso evita pôr uma música em cima da outra por acidente.
+- Com a caixa ligada e a fila vazia, a primeira música que você colocar na fila já vai para a TV sozinha (só no aparelho que controla a TV, fora de uma festa).
 - Ele só avança se viu o vídeo tocar até perto do fim. Para de acompanhar se a TV for fechada no meio, se outro vídeo entrar por fora do app ou se nada tocar em 2 minutos.
 - A pausa na TV não é acompanhada com precisão.
 - Testado numa TV Samsung de 2023. Outros modelos podem se comportar de outro jeito.

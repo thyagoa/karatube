@@ -263,3 +263,6 @@ Mande, junto com o pedido:
 5. na festa, o que aparece ao abrir o endereço do Worker no navegador.
 
 Nunca mande o **token**. Se ele vazar, apague-o no GitHub e gere outro.
+
+### "O link está quebrado" ao mandar para a TV ou abrir no YouTube
+A versão está marcada como **link quebrado**, então o app não tenta tocar. Se ela tiver outra versão, o aviso leva às versões; se não tiver, leva a cadastrar uma **nova versão** com outro vídeo. Se o vídeo voltou a funcionar, marque o link como funcionando no menu da versão.
