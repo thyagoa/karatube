@@ -138,6 +138,7 @@ Moderadores fazem tudo na fila, marcam **Cantei** e abrem no YouTube. Para manda
 
 - O convidado cola o link de um vídeo que não está no catálogo (com recado opcional) e acompanha em **Meus pedidos**.
 - Dono e moderadores veem o cartão **Pedidos de cadastro** no topo de **Cadastrar**.
+- O botão **Cadastrar** (barra de baixo no celular, trilho no tablet) mostra um círculo com quantos pedidos ainda aguardam. Ele some quando não há nenhum e mostra **99+** acima de 99.
   - **Cadastrar** preenche o campo da URL. Depois de salvo, o pedido aparece como cadastrado; **Dispensar** apaga para todos.
   - **Recusar** abre o motivo (opcional, até 120 caracteres); quem pediu vê a recusa.
 - Pedidos iguais de pessoas diferentes viram um só. Limite: 5 aguardando por pessoa, 200 no total. Somem com a festa.

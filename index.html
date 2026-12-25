@@ -165,6 +165,9 @@ details.box summary::-webkit-details-marker{display:none}
 .nav{flex:none;height:64px;display:flex;border-top:1px solid var(--line);background:var(--surface);padding-bottom:6px}
 .nav button{flex:1;border:0;background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:700 12px 'Manrope',sans-serif}
 .nav button.on{color:var(--accent)}
+.ibx{position:relative;display:flex}
+.bdg{position:absolute;top:-7px;left:13px;min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:10px;background:var(--accent);color:var(--onAccent);border:2px solid var(--surface);font-size:11px;font-weight:800;line-height:16px;text-align:center}
+.rail button.on .bdg{border-color:var(--surface2)}
 .rail{width:88px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 0;background:var(--surface);border-right:1px solid var(--line)}
 .rail button{width:72px;height:64px;border:0;background:none;color:var(--muted);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:700 12px 'Manrope',sans-serif}
 .rail button.on{background:var(--surface2);color:var(--accent)}
@@ -287,7 +290,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.38.0",APP_BUILD=1797108827,MGR=false;
+const APP_VERSION="1.39.0",APP_BUILD=1798197559,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -2102,13 +2105,20 @@ function syncBtn() {
   const st = !ghOn() ? 'unverified' : (SYNC.busy ? 'unverified' : (ghCfg().err ? 'broken' : 'ok'));
   return `<button data-act="syncBtn" title="Sincronizar agora" aria-label="Sincronizar agora">${SYNC.busy ? '<span class="spin"></span>' : ic('refresh', 24)}<span class="fx ac g6"><span class="dot ${st}"></span>Sync</span></button>`;
 }
+// pedidos de cadastro de vídeo que ainda aguardam (dono/moderador da festa); entra como contador no botão Cadastrar
+function reqPending() { try { return typeof SALA !== 'undefined' && SALA.shared() ? SALA.reqRows().filter(r => !r.done && r.st !== 'x').length : 0; } catch (e) { return 0; } }
+function tabBtn(x) {
+  const on = ui.tab === x[0], n = x[0] === 'cad' ? reqPending() : 0;
+  const lab = n ? `Cadastrar: ${n} ${n === 1 ? 'pedido aguardando' : 'pedidos aguardando'}` : '';
+  return `<button class="${on ? 'on' : ''}" data-act="tab" data-t="${x[0]}"${lab ? ` aria-label="${lab}"` : ''}><span class="ibx">${ic(x[2], 24)}${n ? `<span class="bdg" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : ''}</span>${x[1]}</button>`;
+}
 function nav() {
   const it = [['cat', 'Catálogo', 'grid'], ['cad', 'Cadastrar', 'addc'], ['lis', 'Listas', 'list'], ['aju', 'Ajustes', 'gear']];
-  return `<nav class="nav">${it.slice(0, 3).map(x => `<button class="${ui.tab === x[0] ? 'on' : ''}" data-act="tab" data-t="${x[0]}">${ic(x[2], 24)}${x[1]}</button>`).join('')}${syncBtn()}${it.slice(3).map(x => `<button class="${ui.tab === x[0] ? 'on' : ''}" data-act="tab" data-t="${x[0]}">${ic(x[2], 24)}${x[1]}</button>`).join('')}</nav>`;
+  return `<nav class="nav">${it.slice(0, 3).map(tabBtn).join('')}${syncBtn()}${it.slice(3).map(tabBtn).join('')}</nav>`;
 }
 function rail() {
   const it = [['cat', 'Catálogo', 'grid'], ['cad', 'Cadastrar', 'addc'], ['lis', 'Listas', 'list']];
-  const b = x => `<button class="${ui.tab === x[0] ? 'on' : ''}" data-act="tab" data-t="${x[0]}">${ic(x[2], 24)}${x[1]}</button>`;
+  const b = tabBtn;
   return `<aside class="rail"><div class="logo" style="width:48px;height:48px;border-radius:14px;margin-bottom:14px">${logo(32)}</div>${it.map(b).join('')}<div class="fx1"></div>${syncBtn()}${b(['aju', 'Ajustes', 'gear'])}</aside>`;
 }
 function minibar() {
