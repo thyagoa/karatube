@@ -41,7 +41,7 @@ A instalação está no [Manual do Modo Festa](LEIA-ME-SALA.md). Aqui está o qu
 | Item | O que faz |
 |---|---|
 | **Endereço do Worker da sala** | O endereço do seu Worker, com `https://`. Depois de preenchido fica protegido; para mudar, **Trocar endereço** |
-| **Nome na sala** | Como você aparece para os outros. Vazio, usa o apelido do aparelho |
+| **Nome na sala** | Como você aparece para os outros. Vazio, usa o apelido do aparelho. Link ou só símbolos não são aceitos |
 | **Criar sala (sou o dono)** | Abre uma festa nova |
 | **Entrar numa sala** + **Entrar** | Para entrar com o código de uma festa que já existe |
 

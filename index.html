@@ -307,7 +307,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.40.0",APP_BUILD=1798397144,MGR=false;
+const APP_VERSION="1.40.1",APP_BUILD=1798398144,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -3767,7 +3767,7 @@ document.addEventListener('change', e => {
     case 'autoAdv': D.settings.autoAdv = !!t.checked; save('settings'); if (D.settings.autoAdv) AUTO.attachCurrent(); else AUTO.stop(); render(); toast(D.settings.autoAdv ? 'Avanço automático ligado.' : 'Avanço automático desligado.'); break;
     case 'tvProxy': D.settings.tvProxy = t.value.trim(); save('settings'); break;
     case 'salaUrl': D.settings.salaUrl = t.value.trim().replace(/\/+$/, ''); save('settings'); if (SALA.member()) { SALA.drop(); SALA.connect(); } break;
-    case 'salaName': D.settings.salaName = t.value.trim(); save('settings'); if (SALA.member()) { SALA.drop(); SALA.connect(); } render(); break;
+    case 'salaName': { const nv = t.value.trim(), bad = nv ? SALA.nameBad(nv) : ''; if (bad) { t.value = SALA.savedName(); setTimeout(() => toast(bad, { ms: 5000 }), 0); break; } } D.settings.salaName = t.value.trim(); save('settings'); if (SALA.member()) { SALA.drop(); SALA.connect(); } render(); break;
     case 'salaSearch': SALA.search = t.checked; SALA.send({ t: 'cfg', search: t.checked }); break;
     case 'salaBrowse': SALA.browse = t.checked; SALA.send({ t: 'cfg', browse: t.checked }); break;
     case 'salaLimit': SALA.limit = parseInt(t.value, 10) || 0; SALA.send({ t: 'cfg', limit: SALA.limit }); break;
@@ -4184,7 +4184,10 @@ const SALA = {
   url() { const c = D.settings.sala; return ((c && c.url) || D.settings.salaUrl || '').trim().replace(/\/+$/, ''); },
   // o endereço veio de um link e não é o configurado neste aparelho: só dá para ser convidado
   trusted() { const c = SALA.cfg(), n = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase(); return !c || !c.url || n(c.url) === n(D.settings.salaUrl); },
-  name() { const n = (D.settings.salaName || '').trim(); if (n) return n; const dv = devInfo(); return dv && dv.name ? dv.name : 'Convidado'; },
+  // nome que aparece como "pedido por": não pode ser link nem ficar sem letra/número (convidado colou o link da música no campo do nome)
+  nameBad(n) { n = String(n || '').trim(); if (/https?:|:\/\/|www\.|\byoutu\.?be\b|\byoutube\b|\.(com|be|br|net|org)(\/|\b)/i.test(n)) return 'Aqui vai o seu nome, não o link da música.'; if (!/[\p{L}\p{N}]/u.test(n)) return 'Use pelo menos uma letra ou um número no nome.'; return ''; },
+  savedName() { const n = (D.settings.salaName || '').trim(); return n && !SALA.nameBad(n) ? n : ''; },   // nome gravado que ainda vale (link gravado antes é ignorado)
+  name() { const n = SALA.savedName(); if (n) return n; const dv = devInfo(); return dv && dv.name ? dv.name : 'Convidado'; },
   member() { return !!SALA.cfg(); },
   role() { const c = SALA.cfg(); return c ? c.role || 'guest' : ''; },
   shared() { return SALA.member() && SALA.role() !== 'guest'; },     // dono ou moderador: usa a fila do app
@@ -4630,7 +4633,7 @@ const SALA = {
     const lbl = !c ? 'Fora da sala' : ({ owner: 'Dono', mod: 'Moderador', guest: 'Convidado' }[SALA.role()] + ' · ' + (SALA.st === 'on' ? 'conectado' : SALA.st === 'conn' ? 'conectando…' : 'sem conexão'));
     const head = `<div class="fx ac g8"><h3 class="fx1">Modo Festa · fila compartilhada</h3><span class="fx ac g6 muted" style="font-size:12px;font-weight:700"><span class="dot ${dot}"></span>${lbl}</span></div>`;
     const urlF = addrField('sala');
-    const nameF = `<p style="margin-top:10px;font-weight:700">Nome na sala</p><div class="field" style="margin-top:4px"><input id="salaname" data-change="salaName" value="${esc(D.settings.salaName || '')}" placeholder="${esc(SALA.name())}" maxlength="30" autocomplete="off"></div>`;
+    const nameF = `<p style="margin-top:10px;font-weight:700">Nome na sala</p><div class="field" style="margin-top:4px"><input id="salaname" data-change="salaName" value="${esc(SALA.savedName())}" placeholder="${esc(SALA.name())}" maxlength="30" autocomplete="off"></div>`;
     if (!c) return `<div class="card">${head}
       <p>Modo Festa: uma fila só para todos os aparelhos, com convidados pedindo músicas pelo celular deles. Quem cria a sala é o dono; aparelhos que acessam o mesmo repositório de dados no GitHub entram como moderadores (cada um pode ter o seu token); os convidados entram só com o código. Precisa do Worker da sala (veja o LEIA-ME-SALA).</p>${urlF}${nameF}
       <div style="margin-top:10px">${btn(SALA.creating ? 'Criando…' : 'Criar sala (sou o dono)', 'salaCreate', { cls: 'primary', style: 'width:100%', dis: !!SALA.creating })}</div>
@@ -4680,6 +4683,7 @@ Object.assign(ACT, {
   joinGo() {
     const j = ui.join; if (!j) return; const n = $('#joinname'); const name = (n ? n.value : j.name).trim();
     if (!name) { toast('Digite o seu nome.'); return; }
+    const bad = SALA.nameBad(name); if (bad) { toast(bad, { ms: 5000 }); return; }
     D.settings.salaName = name;
     // o endereço que veio no link vale só para esta sala: nunca mexe no Worker configurado neste aparelho
     ui.join = null; SALA.enter(j.code, j.url);
@@ -4732,8 +4736,8 @@ function salaInit() {
     if (!cur || cur.code !== code) {
       if (cur && !confirm('Você já está na sala ' + cur.code + '. Sair e entrar na ' + code + '?' + (cur.ownerKey ? ' Você é o dono da ' + cur.code + ': para voltar como dono, entre neste aparelho com esse código.' : ''))) { SALA.resume(); return; }
       if (cur) SALA.leave();
-      if (/^https:\/\//i.test(url) || /^http:\/\/localhost/i.test(url)) ui.join = { code, url: url.replace(/\/+$/, ''), name: D.settings.salaName || (devInfo() && devInfo().name) || '' };
-      else if (SALA.url()) ui.join = { code, url: '', name: D.settings.salaName || '' };
+      if (/^https:\/\//i.test(url) || /^http:\/\/localhost/i.test(url)) ui.join = { code, url: url.replace(/\/+$/, ''), name: SALA.savedName() || (devInfo() && devInfo().name) || '' };
+      else if (SALA.url()) ui.join = { code, url: '', name: SALA.savedName() };
       else toast('Este link de sala não tem o endereço do Worker.');
     }
   }

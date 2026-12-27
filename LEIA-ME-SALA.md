@@ -89,7 +89,7 @@ O endereço do Worker fica protegido depois de preenchido. Para mudar, saia da s
 
 ## 3. Convidar
 
-Use **Copiar link**, **Compartilhar** ou **QR code**. O convidado abre, digita o nome e entra.
+Use **Copiar link**, **Compartilhar** ou **QR code**. O convidado abre, digita o nome e entra. O nome não pode ficar vazio, nem ser um link (o app avisa "Aqui vai o seu nome, não o link da música"), nem ter só símbolos: ele aparece como "pedido por" para todo mundo.
 
 Mande o **link** (ou o QR code): ele já leva o endereço do Worker. Só o código não basta para quem nunca configurou nada.
 
