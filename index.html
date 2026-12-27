@@ -307,7 +307,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.40.1",APP_BUILD=1798398144,MGR=false;
+const APP_VERSION="1.41.0",APP_BUILD=1798400812,MGR=false;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -4232,7 +4232,7 @@ const SALA = {
   connect() {
     const c = SALA.cfg(); if (!c || !SALA.url()) return;
     if (SALA.ws && SALA.ws.readyState < 2) return;
-    clearTimeout(SALA.timer); SALA.st = 'conn'; SALA.wake();
+    clearTimeout(SALA.timer); SALA.st = 'conn'; SALA.wake(); SALA.reqNote = null;   // a 1ª lista de pedidos de cada conexão só serve de base (não repete aviso)
     let ws;
     try { ws = new WebSocket(SALA.url().replace(/^http/i, 'ws') + '/sala/' + c.code); } catch (e) { SALA.st = 'off'; SALA.retry(); return; }
     SALA.ws = ws;
@@ -4339,7 +4339,7 @@ const SALA = {
       case 'indexed': SALA.ixTs = m.ts; SALA.ixN = m.n; if (SALA.guest() && SALA.gTs !== m.ts) SALA.stale = true; render(); break;
       case 'list': SALA.gRecv(m); break;
       case 'lyr': SALA.g.ly[m.id] = { ly: m.ly || '', lr: m.lr || '' }; if (sh() && sh().type === 'glyric') render(); break;
-      case 'reqs': SALA.reqs = m.reqs || []; SALA.reqCheck(); render(); break;
+      case 'reqs': SALA.reqs = m.reqs || []; if (SALA.guest()) SALA.reqNotify(); SALA.reqCheck(); render(); break;
       case 'reqok': {
         const g = ui.greq || (ui.greq = { url: '', note: '' }); g.busy = false;
         if (m.ok) { toast('Pedido enviado.'); ui.greq = { url: '', note: '' }; ui.greqTab = 'mine'; }
@@ -4410,6 +4410,18 @@ const SALA = {
   /* ---------- pedidos de cadastro ---------- */
   ago(ts) { const m = Math.floor((Date.now() - (ts || 0)) / 60000); return m < 1 ? 'agora' : m < 60 ? 'há ' + m + ' min' : m < 1440 ? 'há ' + Math.floor(m / 60) + ' h' : 'há ' + Math.floor(m / 1440) + ' d'; },
   // dono/moderador: pedido cujo vídeo já está no catálogo deste aparelho → avisa a sala (todos que pediram veem "cadastrado")
+  // convidado: avisa quando um pedido dele vira "cadastrado"; com a música já no catálogo da festa, o aviso traz o botão de entrar na fila
+  reqNotify() {
+    const first = !SALA.reqNote; if (first) SALA.reqNote = {};
+    const nt = SALA.reqNote;
+    SALA.reqs.forEach(r => {
+      if (r.st !== 'd' || !r.code) return;
+      const kd = r.r + ':d', kc = r.r + ':c', nome = String(r.t || 'sua música').slice(0, 60);
+      if (first) { nt[kd] = 1; if (r.cat) nt[kc] = 1; return; }
+      if (r.cat && !nt[kc]) { nt[kd] = nt[kc] = 1; toast('Cadastrada: ' + nome, { ms: 15000, action: 'Adicionar à fila', onAction: () => SALA.guestAdd(r.code) }); }
+      else if (!r.cat && !nt[kd]) { nt[kd] = 1; toast('Cadastrada: ' + nome + '. O catálogo da festa ainda vai atualizar; o aviso para pedir vem em seguida.', { ms: 8000 }); }
+    });
+  },
   reqCheck() {
     if (!SALA.shared() || !SALA.live()) return;
     SALA.reqs.forEach(r => {

@@ -137,6 +137,7 @@ Moderadores fazem tudo na fila, marcam **Cantei** e abrem no YouTube. Para manda
 ## 7. Pedidos de cadastro de vídeo
 
 - O convidado cola o link de um vídeo que não está no catálogo (com recado opcional) e acompanha em **Meus pedidos**.
+  - Quando o pedido é cadastrado, o convidado recebe um aviso na tela: **"Cadastrada: …"** com o botão **Adicionar à fila**. Se o catálogo da festa ainda não tem a música, o primeiro aviso só informa, e o aviso com o botão vem assim que o catálogo atualiza. Quem estava desconectado quando foi cadastrado não recebe o aviso: vê o status em **Meus pedidos**.
 - Dono e moderadores veem o cartão **Pedidos de cadastro** no topo de **Cadastrar**.
 - O botão **Cadastrar** (barra de baixo no celular, trilho no tablet) mostra um círculo com quantos pedidos ainda aguardam. Ele some quando não há nenhum e mostra **99+** acima de 99.
   - **Cadastrar** preenche o campo da URL. Depois de salvo, o pedido aparece como cadastrado; **Dispensar** apaga para todos.
