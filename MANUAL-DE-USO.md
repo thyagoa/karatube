@@ -44,6 +44,8 @@ Para quem já [instalou](MANUAL-INSTALACAO.md). Vá direto ao assunto:
 2. Na fila, toque em **Abrir no YouTube** ou no botão da [TV](LEIA-ME-TV.md).
 3. Ao terminar, **Cantei** (sai da fila e vai para o histórico) ou **Não cantei**. As estrelas escolhidas antes vão para o histórico.
 
+Em **PRÓXIMAS**, cada card mostra a miniatura do vídeo com o código embaixo, o nome da música, o romaji (se tiver), o cantor, o romaji do cantor (se tiver) e, na festa, quem pediu. Para mudar a ordem, **arraste pelo ícone de pontinhos (⋮⋮)** do lado direito: o card sobe e aparece um espaço tracejado onde ele vai cair. Com o teclado, focalize o ícone e use as setas para cima e para baixo. O X tira a música da fila.
+
 No celular, a barra acima do menu mostra a música da vez, com **abrir a fila**, **Cantei**, **Não cantei** e **TV**. Se o vídeo não funcionar, use **Link quebrado** (a música continua na fila). Uma versão marcada com link quebrado não é enviada à TV nem aberta no YouTube: o app avisa e leva às outras versões ou ao cadastro de uma nova. Com o Avanço automático agindo, **Cantei** e **Não cantei** somem e fica **Pular para a próxima**; mandar outra música para a TV pergunta antes se ela deve passar na frente, ir para a fila ou ser cancelada.
 
 ### Quando o app precisa ficar aberto e com a tela ligada

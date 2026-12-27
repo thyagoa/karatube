@@ -172,7 +172,24 @@ details.box summary::-webkit-details-marker{display:none}
 .qpanel{width:360px;flex:none;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .nowcard{padding:14px;border-radius:18px;background:var(--surface2);border:1px solid var(--line)}
 .nowcard .k{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--accent)}
-.qrow{display:flex;align-items:center;gap:10px;padding:8px 4px 8px 10px;margin-bottom:6px;border-radius:12px;background:var(--surface2);border:1px solid var(--line)}
+.qlist{position:relative}
+.qc{display:flex;align-items:center;gap:10px;padding:10px 4px 10px 10px;margin-bottom:6px;border-radius:16px;background:var(--surface2);border:1px solid var(--line)}
+.qcl{width:72px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px}
+.qcl .mono{font-size:11px;color:var(--muted);white-space:nowrap}
+.qct{flex:1;min-width:0}
+.qtag{font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--accent);margin-bottom:2px}
+.qtt{font-size:15px;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.qs{font-size:13px;color:var(--muted);margin-top:2px}
+.qr{font-size:12px;color:var(--muted);line-height:1.3}
+.qby{font-size:12px;margin-top:4px;color:var(--accent);font-weight:700}
+.qca{display:flex;flex-direction:column;align-items:center;flex:none;width:44px}
+.qca .qx{width:44px;height:36px}
+.qgrip{width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center;padding:0;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.qc.drag{position:relative;z-index:6;border:2px solid var(--accent);padding:9px 3px 9px 9px;box-shadow:0 14px 30px rgba(0,0,0,.28);cursor:grabbing}
+.qc.drag .qgrip{cursor:grabbing;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.qc.sh{transition:transform .15s ease}
+.qph{position:absolute;left:0;right:0;border:2px dashed var(--accent);border-radius:16px;background:color-mix(in srgb,var(--accent) 12%,transparent);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:13px;font-weight:700;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.qc.sh{transition:none}}
 .stars{display:flex;gap:2px}
 .stars button{border:0;background:none;padding:0;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .stars button.on{color:var(--star)}
@@ -288,7 +305,7 @@ body{position:fixed;inset:0;width:100%}
 <body>
 <div id="app"></div>
 <script>
-const APP_VERSION="1.39.0",APP_BUILD=1798197559,MGR=true;
+const APP_VERSION="1.40.0",APP_BUILD=1798397144,MGR=true;
 'use strict';
 /* =====================================================================
    KaraTube · núcleo: utilidades, dados, códigos, busca, fila, histórico
@@ -377,6 +394,7 @@ const ICON = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>',
   skipn: '<path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/>',
+  grip: '<circle cx="9" cy="6" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.6" fill="currentColor" stroke="none"/>',
   hash: '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
   trans: '<path d="M4 7h9M8.5 4v3M6 7c.5 4 3 7 6 8M12 7c-.5 3-2.5 6-7 8M14 20l4-9 4 9M15.5 17h5"/>',
   hist: '<path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.7L3 8M3 3v5h5M12 7v5l3 2"/>',
@@ -673,6 +691,7 @@ function allValues(fn) {
 const songValues = fn => { const c = {}; D.songs.forEach(s => { const x = fn(s); if (x) c[x] = (c[x] || 0) + 1; }); return Object.keys(c).sort((a, b) => c[b] - c[a] || a.localeCompare(b)); };
 
 /* ---------------- fila ---------------- */
+const QD = { on: null, late: false };   // arrastar uma música da fila (lógica em qdrag.js); com QD.on o render() espera
 function qAdd(code, toFront) {
   if (!X.ver[code]) return;
   if (salaShared()) return SALA.addCode(code, toFront);
@@ -2069,6 +2088,7 @@ function syncNow() {
   if (ui.nowKey !== key) { ui.nowKey = key; const v = e ? X.ver[e.code] : null; ui.nowRating = v && v.rating ? v.rating : 0; }
 }
 function render() {
+  if (QD.on) { QD.late = true; return; }   // arrastando uma música da fila: redesenha ao soltar
   syncNow();
   const keep = {}; $$('[data-sk]').forEach(e => keep[e.dataset.sk] = e.scrollTop);
   // celular: a lista do catálogo some quando abre a música; guarda a rolagem para voltar ao mesmo ponto (ui.limit já mantém o tamanho da lista)
@@ -2307,11 +2327,16 @@ function queueFull(noHead) {
    </div>`;
   const rest = D.queue.slice(1);
   h += `<div class="muted" style="font-size:12px;font-weight:700;margin:16px 0 8px">PRÓXIMAS${rest.length ? '' : ' · nenhuma'}</div>`;
-  h += rest.map((e, i) => {
+  if (rest.length > 1) h += '<div class="muted" style="font-size:12px;margin:-2px 0 8px">Arraste pelo ícone ⋮⋮ para mudar a ordem.</div>';
+  h += '<div class="qlist">' + rest.map((e, i) => {
     const v = entryVer(e); if (!v) return ''; const so = songOf(v);
-    return `<div class="qrow">${thumbHtml(so, v, 40, 18, 8)}<div class="fx1"><div class="ell jp" style="font-size:14px;font-weight:700">${esc(so.title)}</div><div class="ell mono muted" style="font-size:12px">${esc((so.singers || [])[0] || '')} · ${v.code}${e.by ? ' · ' + esc(e.by) : ''}</div></div>
-      ${i > 0 ? ib('up', 'qUp', 'Tocar a seguir', { s: 20, d: { q: e.q } }) : ''}${ib('close', 'qRm', 'Tirar da fila', { s: 20, d: { q: e.q } })}</div>`;
-  }).join('');
+    const sg = so.singers || [], sing = sg[0] || '', sr = sg[1] && sg[1] !== sing ? sg[1] : '';
+    return `<div class="qc" data-q="${esc(e.q)}">
+      <div class="qcl">${vthumb(so, v, 72, 40, 8)}<span class="mono">${esc(v.code)}</span></div>
+      <div class="qct">${i === 0 ? '<div class="qtag">A SEGUIR</div>' : ''}<div class="qtt jp">${esc(so.title)}</div>${so.roman ? `<div class="qr ell">${esc(so.roman)}</div>` : ''}
+        ${sing ? `<div class="qs ell jp">${esc(sing)}</div>` : ''}${sr ? `<div class="qr ell">${esc(sr)}</div>` : ''}${e.by ? `<div class="qby">pedido por ${esc(e.by)}</div>` : ''}</div>
+      <div class="qca"><button class="qgrip" id="qg-${esc(e.q)}" data-qgrip="${esc(e.q)}" aria-label="Mudar a ordem de ${esc(so.title)}. Arraste, ou use as setas para cima e para baixo">${ic('grip', 22)}</button>${ib('close', 'qRm', 'Tirar da fila', { s: 20, cls: 'qx', d: { q: e.q } })}</div></div>`;
+  }).join('') + '</div>';
   h += `<div class="fx g8" style="margin-top:10px">${btn('Limpar fila', 'qClear', { cls: 'text sm' })}${btn('Salvar como lista', 'qToList', { cls: 'sm' })}</div></div>`;
   return h;
 }
@@ -4892,6 +4917,78 @@ Object.assign(ACT, {
     openSheet({ type: 'glyric', id: d.id, t: it ? it.t : '', s: it ? it.s : '' });
     if (!SALA.g.ly[d.id]) SALA.send({ t: 'lyr', id: d.id }, true);
   }
+});
+
+/* ===== Fila: mudar a ordem das próximas (arrastar pelo ícone ⋮⋮ ou pelas setas do teclado) =====
+   Enquanto arrasta, render() espera (QD.on); ao soltar, monta a ordem nova a partir da fila de agora (D.queue),
+   então músicas que entraram ou saíram no meio do gesto não se perdem. Na festa passa por qSet → SALA.setq. */
+function qdApply(ids) {
+  // ids = ordem desejada (q) das próximas; a da vez (D.queue[0]) nunca muda de lugar aqui
+  const head = D.queue[0]; if (!head) return true;
+  const rest = D.queue.slice(1), pos = q => { const i = ids.indexOf(q); return i < 0 ? 1e9 : i; };
+  const arr = [head].concat(rest.map((e, i) => ({ e, i })).sort((a, b) => pos(a.e.q) - pos(b.e.q) || a.i - b.i).map(x => x.e));
+  if (arr.every((e, i) => e === D.queue[i])) return true;
+  if (!qSet(arr)) { toast('Sem conexão com a sala. Tentando reconectar…'); return false; }
+  return true;
+}
+function qdMoveBy(q, dir) {
+  const ids = D.queue.slice(1).map(e => e.q), i = ids.indexOf(q), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  ids.splice(j, 0, ids.splice(i, 1)[0]);
+  if (qdApply(ids)) { render(); const g = document.getElementById('qg-' + q); if (g) g.focus({ preventScroll: false }); }
+}
+document.addEventListener('keydown', e => {
+  const g = e.target && e.target.closest && e.target.closest('.qgrip'); if (!g) return;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); qdMoveBy(g.dataset.qgrip, e.key === 'ArrowUp' ? -1 : 1); }
+});
+document.addEventListener('contextmenu', e => { if (e.target && e.target.closest && e.target.closest('.qgrip')) e.preventDefault(); });
+document.addEventListener('pointerdown', e => {
+  const g = e.target && e.target.closest && e.target.closest('.qgrip'); if (!g || QD.on || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const list = g.closest('.qlist'), card = g.closest('.qc'); if (!list || !card) return;
+  const cards = [...list.querySelectorAll('.qc')], from = cards.indexOf(card); if (cards.length < 2 || from < 0) return;
+  e.preventDefault();
+  const sc = list.closest('.scroll') || document.scrollingElement, sc0 = sc.scrollTop, y0 = e.clientY;
+  const lr = list.getBoundingClientRect();
+  const T = cards.map(c => c.getBoundingClientRect().top - lr.top), H = cards.map(c => c.getBoundingClientRect().height);
+  const GAP = cards.length > 1 ? Math.max(0, T[1] - T[0] - H[0]) : 6;
+  QD.on = card.dataset.q; QD.late = false;
+  const ph = document.createElement('div'); ph.className = 'qph'; ph.textContent = 'Solte aqui'; list.appendChild(ph);
+  card.classList.add('drag'); cards.forEach(c => { if (c !== card) c.classList.add('sh'); });
+  try { g.setPointerCapture(e.pointerId); } catch (er) { }
+  let target = from, cy = y0, raf = 0, ended = false;
+  const layout = () => {
+    const dy = cy - y0 + (sc.scrollTop - sc0);
+    card.style.transform = 'translateY(' + dy + 'px) scale(1.02)';
+    const mid = T[from] + H[from] / 2 + dy;
+    let t = 0; cards.forEach((c, k) => { if (k !== from && T[k] + H[k] / 2 < mid) t++; });
+    target = t;
+    const order = cards.map((c, k) => k).filter(k => k !== from); order.splice(target, 0, from);
+    let top = T[0];
+    order.forEach(k => { if (k === from) { ph.style.top = top + 'px'; ph.style.height = H[k] + 'px'; } else cards[k].style.transform = 'translateY(' + (top - T[k]) + 'px)'; top += H[k] + GAP; });
+  };
+  const edge = () => { // perto da borda da área de rolagem: rola sozinho
+    if (ended) return; const r = sc.getBoundingClientRect ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const top = Math.max(r.top, 0), bot = Math.min(r.bottom, innerHeight); let v = 0;
+    if (cy < top + 48) v = -Math.ceil((top + 48 - cy) / 6); else if (cy > bot - 48) v = Math.ceil((cy - (bot - 48)) / 6);
+    if (v) { sc.scrollTop += Math.max(-18, Math.min(18, v)); layout(); }
+    raf = requestAnimationFrame(edge);
+  };
+  const move = ev => { cy = ev.clientY; layout(); };
+  const finish = ok => {
+    if (ended) return; ended = true; cancelAnimationFrame(raf);
+    g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', cancel); g.removeEventListener('lostpointercapture', cancel);
+    ph.remove(); cards.forEach(c => { c.classList.remove('drag', 'sh'); c.style.transform = ''; });
+    const q = QD.on; QD.on = null; QD.late = false;
+    if (ok && target !== from) {
+      const ids = cards.map(c => c.dataset.q).filter(x => x !== q); ids.splice(target, 0, q);
+      qdApply(ids);
+    }
+    render();
+    const n = document.getElementById('qg-' + q); if (n && ok) { try { n.focus({ preventScroll: true }); } catch (er) { } }
+  };
+  const up = () => finish(true), cancel = () => finish(false);
+  g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', cancel); g.addEventListener('lostpointercapture', cancel);
+  layout(); raf = requestAnimationFrame(edge);
 });
 
 'use strict';
